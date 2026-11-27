@@ -1,0 +1,45 @@
+<svg width="640" height="220" viewBox="0 0 640 220" xmlns="http://www.w3.org/2000/svg" role="img">
+  <title>Yo'l-Yo'lakay logotipi</title>
+  <desc>Yo'nalish belgisi (pin) shaklidagi yo'l va harakatlanuvchi nuqta bilan Yo'l-Yo'lakay so'zi yozilgan logotip</desc>
+  <defs>
+    <linearGradient id="pinGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1B2A4A"/>
+      <stop offset="100%" stop-color="#101B33"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Icon: pin/mo'ljal shakli -->
+  <g transform="translate(20,10)">
+    <path d="M90 0
+             C 40 0 0 39 0 88
+             C 0 150 90 195 90 195
+             C 90 195 180 150 180 88
+             C 180 39 140 0 90 0 Z"
+          fill="url(#pinGrad)"/>
+
+    <!-- pin ichidagi oq davra (yo'l maydoni) -->
+    <circle cx="90" cy="86" r="56" fill="#F7F8FA"/>
+
+    <!-- egilgan yo'l chizig'i -->
+    <path d="M40 112 C 60 60 100 118 140 60"
+          fill="none" stroke="#101B33" stroke-width="7"
+          stroke-linecap="round" stroke-dasharray="1 18"/>
+
+    <path d="M40 112 C 60 60 100 118 140 60"
+          fill="none" stroke="#101B33" stroke-width="2.5"
+          stroke-linecap="round" opacity="0.35"/>
+
+    <!-- yo'l boshlanish nuqtasi -->
+    <circle cx="40" cy="112" r="8" fill="#FFB020"/>
+
+    <!-- yo'l tugash nuqtasi / mashina -->
+    <circle cx="140" cy="60" r="8" fill="#FFB020"/>
+
+    <!-- online status belgisi -->
+    <circle cx="150" cy="34" r="19" fill="#00C2A8" stroke="#F7F8FA" stroke-width="5"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="235" y="105" font-family="Verdana, Arial, sans-serif" font-size="46" font-weight="700" fill="#101B33">Yo'l-Yo'lakay</text>
+  <text x="237" y="135" font-family="Verdana, Arial, sans-serif" font-size="18" font-weight="400" fill="#5B6B8C" letter-spacing="1.5">HAR SAFAR — ISHONCHLI HAMROH</text>
+</svg>

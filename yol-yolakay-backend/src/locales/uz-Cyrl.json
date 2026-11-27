@@ -1,0 +1,13 @@
+{
+  "otp.message": "Йўл-Йўлакай: Сизнинг тасдиқлаш кодингиз: {code}. 2 дақиқа ичида амал қилади.",
+  "notification.new_offer.title": "Янги таклиф!",
+  "notification.new_offer.body": "Ҳайдовчи янги таклиф юборди",
+  "notification.offer_accepted.title": "Таклиф қабул қилинди!",
+  "notification.offer_accepted.body": "Йўловчи сизнинг таклифингизни қабул қилди",
+  "notification.ride_cancelled.title": "Буюртма бекор қилинди",
+  "notification.ride_cancelled.body": "Буюртма бекор қилинди",
+  "notification.chat_message.title": "Янги хабар",
+  "notification.chat_message.body": "{sender} сизга хабар юборди",
+  "notification.system.title": "Тизим хабари",
+  "notification.system.body": "{message}"
+}

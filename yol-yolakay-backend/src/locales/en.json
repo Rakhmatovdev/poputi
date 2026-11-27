@@ -1,0 +1,13 @@
+{
+  "otp.message": "Yo'l-Yo'lakay: Your verification code is: {code}. Valid for 2 minutes.",
+  "notification.new_offer.title": "New Offer!",
+  "notification.new_offer.body": "A driver sent you a new offer",
+  "notification.offer_accepted.title": "Offer Accepted!",
+  "notification.offer_accepted.body": "The passenger accepted your offer",
+  "notification.ride_cancelled.title": "Ride Cancelled",
+  "notification.ride_cancelled.body": "The ride has been cancelled",
+  "notification.chat_message.title": "New Message",
+  "notification.chat_message.body": "{sender} sent you a message",
+  "notification.system.title": "System Notification",
+  "notification.system.body": "{message}"
+}

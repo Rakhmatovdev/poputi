@@ -1,0 +1,13 @@
+{
+  "otp.message": "Yo'l-Yo'lakay: Sizning tasdiqlash kodingiz: {code}. 2 daqiqa ichida amal qiladi.",
+  "notification.new_offer.title": "Yangi taklif!",
+  "notification.new_offer.body": "Haydovchi yangi taklif yubordi",
+  "notification.offer_accepted.title": "Taklif qabul qilindi!",
+  "notification.offer_accepted.body": "Yo'lovchi sizning taklifingizni qabul qildi",
+  "notification.ride_cancelled.title": "Buyurtma bekor qilindi",
+  "notification.ride_cancelled.body": "Buyurtma bekor qilindi",
+  "notification.chat_message.title": "Yangi xabar",
+  "notification.chat_message.body": "{sender} sizga xabar yubordi",
+  "notification.system.title": "Tizim xabari",
+  "notification.system.body": "{message}"
+}
