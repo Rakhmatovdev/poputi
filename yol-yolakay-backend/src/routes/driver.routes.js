@@ -65,6 +65,7 @@ router.patch('/location', requireRole('driver'), driverController.updateLocation
 
 // GET /api/drivers/history
 router.get('/history', requireRole('driver'), driverController.getDriverHistory);
+router.get('/stats', requireRole('driver'), driverController.getDriverStats);
 
 // GET /api/drivers/me
 router.get('/me', driverController.getMyProfile);

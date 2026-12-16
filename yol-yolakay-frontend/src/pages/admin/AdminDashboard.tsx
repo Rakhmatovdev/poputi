@@ -8,6 +8,7 @@ import Loader from '../../components/common/Loader';
 import AdminPage from '../../components/admin/AdminPage';
 import AdminStatCard from '../../components/admin/AdminStatCard';
 import SosInbox from '../../components/admin/SosInbox';
+import PilotMetrics from '../../components/admin/PilotMetrics';
 
 const AdminDashboard: React.FC = () => {
   const { t } = useTranslation();
@@ -60,6 +61,7 @@ const AdminDashboard: React.FC = () => {
       )}
     >
       <SosInbox />
+      <PilotMetrics />
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-4">
         <div className="xl:col-span-1 sm:col-span-1">
           <AdminStatCard title={t('admin.dashboard.totalUsers')} value={stats?.totalUsers || 0} icon={Users} tone="sky" hint={`Bugun +${stats?.raw?.users?.today || 0}`} />

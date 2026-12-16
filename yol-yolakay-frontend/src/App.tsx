@@ -39,6 +39,7 @@ const AdminAuditLogs = React.lazy(() => import('./pages/admin/AdminAuditLogs'));
 const ProfilePage = React.lazy(() => import('./pages/shared/ProfilePage'));
 const SettingsPage = React.lazy(() => import('./pages/shared/SettingsPage'));
 const NotificationsPage = React.lazy(() => import('./pages/shared/NotificationsPage'));
+const PublicTrackPage = React.lazy(() => import('./pages/shared/PublicTrackPage'));
 
 // Protected route wrapper
 interface ProtectedRouteProps {
@@ -74,6 +75,7 @@ function App() {
         {/* Public Routes */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/verify-otp" element={<OtpVerifyPage />} />
+        <Route path="/track/:token" element={<PublicTrackPage />} />
 
         {/* Complete Profile (must be authenticated) */}
         <Route 
@@ -132,6 +134,7 @@ function App() {
           <Route path="/driver/trips" element={<DriverTripsPage />} />
           <Route path="/driver/profile" element={<ProfilePage />} />
           <Route path="/driver/settings" element={<SettingsPage />} />
+          <Route path="/driver/notifications" element={<NotificationsPage />} />
         </Route>
 
         {/* Admin Routes */}

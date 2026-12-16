@@ -1,0 +1,54 @@
+name: Pilot checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MONGO_TEST_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true
+      REDIS_TEST_URL: redis://127.0.0.1:6379/14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            yol-yolakay-backend/package-lock.json
+            yol-yolakay-frontend/package-lock.json
+      - name: Start test services
+        working-directory: yol-yolakay-backend
+        run: |
+          touch .env
+          docker compose up --detach --wait mongodb redis
+      - name: Test backend
+        working-directory: yol-yolakay-backend
+        run: |
+          npm ci
+          npm test
+      - name: Check web build
+        working-directory: yol-yolakay-frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+      - name: Test web pilot flow
+        working-directory: yol-yolakay-frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:smoke
+      - name: Save browser results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-browser-results
+          path: yol-yolakay-frontend/test-results
+          if-no-files-found: ignore

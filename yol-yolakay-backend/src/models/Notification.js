@@ -47,7 +47,7 @@ const notificationSchema = new mongoose.Schema(
 
 // Indexes
 notificationSchema.index({ recipient: 1, isRead: 1 });
-notificationSchema.index({ recipient: 1, createdAt: -1 });
+notificationSchema.index({ recipient: 1, createdAt: -1, _id: -1 });
 notificationSchema.index({ type: 1 });
 
 // TTL index - automatically delete notifications after 90 days

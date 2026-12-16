@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet } from 'react-router-dom';
 import { Car, History, Home, Search, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import NotificationBell from '../components/common/NotificationBell';
@@ -12,11 +12,10 @@ import NetworkBanner from '../components/common/NetworkBanner';
 import { triggerHaptic } from '../hooks/useHaptic';
 import { activeRideQuery } from '../api/rideQueries';
 import { useSocket } from '../context/SocketContext';
+import RoleNavigation from './RoleNavigation';
 
 const UserLayout: React.FC = () => {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const location = useLocation();
   const { data } = useQuery(activeRideQuery);
   const activeRide = data?.ride;
   const rideId = activeRide?._id;
@@ -41,25 +40,28 @@ const UserLayout: React.FC = () => {
     : undefined;
 
   const navItems = [
-    { path: '/home', icon: Home, label: t('nav.home') },
+    { path: '/home', icon: Home, label: t('nav.home'), related: ['/offers/'] },
     { path: '/search', icon: Search, label: t('nav.search') },
     { path: '/history', icon: History, label: t('nav.history') },
-    { path: '/profile', icon: User, label: t('nav.profile') },
+    { path: '/profile', icon: User, label: t('nav.profile'), related: ['/settings'] },
   ];
 
   return (
     <div className="passenger-shell">
       <NetworkBanner />
       <header className="passenger-topbar">
-        <button
+        <Link
           className="role-brand"
-          onClick={() => { triggerHaptic(10); navigate('/home'); }}
-          type="button"
+          to="/home"
+          onClick={() => triggerHaptic(10)}
         >
-          <span className="role-brand-mark"><Car size={18} /></span>
-          <span><strong>Yo'l-Yo'lakay</strong><small>YO'LOVCHI</small></span>
-        </button>
+          <span className="role-brand-mark"><Car size={20} aria-hidden="true" /></span>
+          <span><strong>Yo'l-Yo'lakay</strong><small>{t('journey.passenger')}</small></span>
+        </Link>
+
+        <RoleNavigation label={t('journey.passengerNav')} items={navItems} />
         <div className="role-top-actions">
+          <SosButton inline rideInfo={rideInfo} rideId={activeRide && ['accepted', 'in_progress'].includes(activeRide.status) ? activeRide._id : undefined} />
           <LanguageSwitcher compact />
           <ThemeSwitcher />
           <NotificationBell />
@@ -67,27 +69,7 @@ const UserLayout: React.FC = () => {
       </header>
 
       <main className="passenger-content"><Outlet /></main>
-      <SosButton rideInfo={rideInfo} rideId={activeRide && ['accepted', 'in_progress'].includes(activeRide.status) ? activeRide._id : undefined} />
 
-      <nav className="role-bottom-nav" aria-label="Passenger navigation">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = location.pathname.startsWith(item.path) ||
-            (item.path === '/home' && location.pathname.startsWith('/offers/'));
-          return (
-            <button
-              key={item.path}
-              onClick={() => { triggerHaptic(12); navigate(item.path); }}
-              aria-current={isActive ? 'page' : undefined}
-              className={isActive ? 'is-active' : ''}
-              type="button"
-            >
-              <Icon size={19} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
     </div>
   );
 };

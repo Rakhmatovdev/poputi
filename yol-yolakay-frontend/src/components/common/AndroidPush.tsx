@@ -1,13 +1,17 @@
 import { useEffect } from 'react';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { notificationApi, notificationKeys } from '../../api/notificationApi';
 import { registerAndroidPushToken } from '../../api/pushDeviceApi';
 import { useAuthStore } from '../../store/authStore';
+import { getRideNotificationPath } from '../../utils/rideNotificationPath';
 
 export default function AndroidPush() {
   const userId = useAuthStore((state) => state.user?._id);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!userId || Capacitor.getPlatform() !== 'android' || import.meta.env.VITE_ANDROID_PUSH !== 'true') return;
@@ -19,17 +23,28 @@ export default function AndroidPush() {
       if (disposed) await listener.remove();
       else listeners.push(listener);
     };
+    const refreshNotifications = () => {
+      if (!disposed && useAuthStore.getState().user?._id === userId) {
+        void queryClient.invalidateQueries({ queryKey: notificationKeys.account(userId) });
+      }
+    };
 
     async function register() {
       await add(PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
-        const { rideId, type } = notification.data ?? {};
+        const { rideId, type, notificationId, recipient } = notification.data ?? {};
         const user = useAuthStore.getState().user;
-        if (!user || user._id !== userId || !/^[a-f0-9]{24}$/i.test(rideId ?? '')) return;
-        if (user.role === 'driver') {
-          navigate(type === 'chat_message' ? `/driver?chat=${rideId}` : `/driver?ride=${rideId}`);
-        } else if (user.role === 'user') {
-          navigate(`/offers/${rideId}${type === 'chat_message' ? '?chat=1' : ''}`);
+        if (disposed || !user || user._id !== userId || (recipient && recipient !== userId)) return;
+        const path = getRideNotificationPath(rideId, type, user.role);
+        if (path) navigate(path);
+        if (typeof notificationId === 'string' && /^[a-f0-9]{24}$/i.test(notificationId)) {
+          void notificationApi.markRead(notificationId).then(refreshNotifications, refreshNotifications);
+        } else {
+          refreshNotifications();
         }
+      }));
+      await add(PushNotifications.addListener('pushNotificationReceived', (notification) => {
+        const recipient = notification.data?.recipient;
+        if (!recipient || recipient === userId) refreshNotifications();
       }));
       await add(PushNotifications.addListener('registration', ({ value }) => {
         if (disposed || useAuthStore.getState().user?._id !== userId) return;
@@ -48,7 +63,7 @@ export default function AndroidPush() {
       disposed = true;
       listeners.forEach((listener) => { void listener.remove(); });
     };
-  }, [navigate, userId]);
+  }, [navigate, queryClient, userId]);
 
   return null;
 }

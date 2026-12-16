@@ -14,6 +14,12 @@ interface OfferCardProps {
   onOpenChat?: () => void;
   isLoading?: boolean;
   isCheapest?: boolean;
+  rideAmenities?: {
+    ac?: boolean;
+    luggage?: boolean;
+    femaleOnly?: boolean;
+    nonSmoking?: boolean;
+  };
 }
 
 function formatPrice(price: number): string {
@@ -27,6 +33,7 @@ export const OfferCard: React.FC<OfferCardProps> = ({
   onOpenChat,
   isLoading,
   isCheapest,
+  rideAmenities,
 }) => {
   const { t } = useTranslation();
   const driver = offer.driver;
@@ -44,8 +51,8 @@ export const OfferCard: React.FC<OfferCardProps> = ({
       }}
       className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface-1)] shadow-card transition-all duration-300"
     >
-      {/* Top amber glow */}
-      <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-[#FFB020]/60 to-transparent" />
+      {/* Top accent glow */}
+      <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-[var(--accent)]/60 to-transparent" />
 
       <div className="p-5">
         {isCheapest && (
@@ -120,13 +127,16 @@ export const OfferCard: React.FC<OfferCardProps> = ({
                 <MessageSquare size={18} />
               </button>
             )}
-            <a
-              href={`tel:${driver.phoneNumber}`}
-              onClick={(e) => e.stopPropagation()}
-              className="w-10 h-10 rounded-2xl bg-[#00C2A8]/10 border border-[#00C2A8]/20 flex items-center justify-center text-[#00C2A8] hover:bg-[#00C2A8]/20 transition-colors"
-            >
-              <Phone size={18} />
-            </a>
+            {offer.status === 'accepted' && driver.phoneNumber && (
+              <a
+                href={`tel:${driver.phoneNumber}`}
+                aria-label={t('ridesUx.callDriver')}
+                onClick={(e) => e.stopPropagation()}
+                className="w-10 h-10 rounded-2xl bg-[#00C2A8]/10 border border-[#00C2A8]/20 flex items-center justify-center text-[#00C2A8] hover:bg-[#00C2A8]/20 transition-colors"
+              >
+                <Phone size={18} />
+              </a>
+            )}
           </div>
         </div>
 
@@ -139,7 +149,7 @@ export const OfferCard: React.FC<OfferCardProps> = ({
             {' • '}
             {offer.carInfo.color}
           </span>
-          <span className="ml-auto text-sm font-mono text-[#FFB020] font-semibold">
+          <span className="ml-auto text-sm font-mono text-[var(--accent)] font-semibold">
             {offer.carInfo.number}
           </span>
         </div>
@@ -154,7 +164,7 @@ export const OfferCard: React.FC<OfferCardProps> = ({
         {/* Price + seats */}
         <div className="flex items-center justify-between mb-4">
           <div>
-            <p className="text-3xl font-black text-[#FFB020] font-display leading-none">
+            <p className="text-3xl font-black text-[var(--accent)] font-display leading-none">
               {formatPrice(offer.offeredPrice)}
             </p>
             <p className="text-xs text-[var(--text-secondary)] mt-1">so&apos;m</p>
@@ -170,18 +180,31 @@ export const OfferCard: React.FC<OfferCardProps> = ({
           </div>
         </div>
 
-        {/* BlaBlaCar-style Travel Amenities Badges */}
-        <div className="flex gap-1.5 flex-wrap mb-3">
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20">
-            ❄️ Konditsioner
-          </span>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20">
-            🧳 Katta yukxona
-          </span>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            🚭 Chekilmaydi
-          </span>
-        </div>
+        {/* Dynamic Travel Amenities Badges (only shown when ride specifies amenities) */}
+        {rideAmenities && Object.values(rideAmenities).some(Boolean) && (
+          <div className="flex gap-1.5 flex-wrap mb-3">
+            {rideAmenities.ac && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20">
+                ❄️ Konditsioner
+              </span>
+            )}
+            {rideAmenities.luggage && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20">
+                🧳 Katta yukxona
+              </span>
+            )}
+            {rideAmenities.nonSmoking && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                🚭 Chekilmaydi
+              </span>
+            )}
+            {rideAmenities.femaleOnly && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                👩 Ayollar uchun
+              </span>
+            )}
+          </div>
+        )}
 
         {offer.message && (
           <p className="mb-4 rounded-lg bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--text-secondary)]">

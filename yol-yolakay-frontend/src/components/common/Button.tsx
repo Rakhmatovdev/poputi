@@ -15,17 +15,17 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantStyles: Record<Variant, string> = {
-  primary: 'bg-[#ff6b1a] text-[#20150f] border border-[#ff6b1a] hover:bg-[#ff7a2f] hover:border-[#ff7a2f] active:bg-[#e95a0c] shadow-[0_6px_18px_rgba(255,107,26,0.18)]',
-  secondary: 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--border)] hover:bg-[var(--surface-2)]',
-  danger: 'bg-rose-600 text-white border border-rose-600 hover:bg-rose-500',
+  primary: 'bg-[var(--accent)] text-white border border-[var(--accent)] hover:bg-[var(--accent-hover)] hover:border-[var(--accent-hover)] active:scale-[0.98] shadow-[0_6px_18px_rgba(255,107,26,0.24)]',
+  secondary: 'bg-[var(--surface-1)] text-[var(--text-primary)] border border-[var(--border)] hover:bg-[var(--surface-2)] active:scale-[0.98]',
+  danger: 'bg-rose-600 text-white border border-rose-600 hover:bg-rose-500 active:scale-[0.98]',
   ghost: 'bg-transparent text-[var(--text-secondary)] border border-transparent hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]',
-  outline: 'bg-transparent border border-[#ff6b1a] text-[#ff6b1a] hover:bg-[#ff6b1a]/10',
+  outline: 'bg-transparent border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)]/10 active:scale-[0.98]',
 };
 
 const sizeStyles: Record<Size, string> = {
-  sm: 'min-h-9 px-3 py-2 text-xs gap-1.5 rounded-md',
+  sm: 'min-h-9 px-3.5 py-2 text-xs gap-1.5 rounded-xl',
   md: 'min-h-11 px-4 py-2.5 text-sm gap-2 rounded-xl',
-  lg: 'min-h-12 px-5 py-3 text-base gap-2 rounded-lg',
+  lg: 'min-h-12 px-5 py-3 text-base gap-2 rounded-2xl',
 };
 
 export const Button: React.FC<ButtonProps> = ({

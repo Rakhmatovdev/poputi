@@ -7,11 +7,13 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const path = require('path');
+const mongoose = require('mongoose');
 
 const logger = require('./utils/logger');
 const Sentry = require('./monitoring');
 const errorHandler = require('./middlewares/errorHandler');
 const { generalRateLimiter } = require('./middlewares/rateLimiter');
+const redisClient = require('./config/redis');
 
 // Route imports
 const authRoutes = require('./routes/auth.routes');
@@ -93,6 +95,31 @@ app.get('/api/health', (req, res) => {
     environment: process.env.NODE_ENV,
     version: process.env.npm_package_version || '1.0.0',
   });
+});
+
+async function checkDependency(connected, ping) {
+  if (!connected) return false;
+  let timeout;
+  try {
+    return await Promise.race([
+      ping().then(() => true),
+      new Promise((resolve) => { timeout = setTimeout(() => resolve(false), 1000); }),
+    ]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+app.get('/api/ready', async (req, res) => {
+  const [mongodb, redis] = await Promise.all([
+    checkDependency(mongoose.connection.readyState === 1, () => mongoose.connection.db.command({ ping: 1 })),
+    checkDependency(redisClient.status === 'ready', () => redisClient.ping()),
+  ]);
+  const ready = mongodb && redis;
+  res.set('Cache-Control', 'no-store');
+  res.status(ready ? 200 : 503).json({ success: ready, checks: { mongodb, redis } });
 });
 
 // ========== API Routes ==========

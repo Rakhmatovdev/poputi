@@ -103,6 +103,7 @@ async function reviewSos(req, res, next) {
       { new: true }
     ) || await SosRequest.findById(req.params.id);
     if (!request) return error(res, 'SOS request not found', 404);
+    req.app.get('io')?.to(String(request.requester)).emit('ride:sos_updated', { rideId: request.ride });
     return success(res, { request });
   } catch (err) {
     next(err);

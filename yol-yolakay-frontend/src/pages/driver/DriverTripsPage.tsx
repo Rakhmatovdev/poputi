@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Banknote,
   CalendarClock,
@@ -32,6 +33,7 @@ function defaultDepartureTime() {
 }
 
 const DriverTripsPage: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -317,11 +319,11 @@ const DriverTripsPage: React.FC = () => {
                   <div className="space-y-2 text-sm">
                     <p className="flex items-start gap-2">
                       <Navigation size={15} className="mt-0.5 shrink-0 text-emerald-500" />
-                      <span className="min-w-0 truncate">{ride.startPoint.address}</span>
+                      <span className="min-w-0 truncate">{ride.startPoint.address || t('ridesUx.addressAfterAcceptance')}</span>
                     </p>
                     <p className="flex items-start gap-2">
                       <MapPin size={15} className="mt-0.5 shrink-0 text-rose-500" />
-                      <span className="min-w-0 truncate">{ride.endPoint.address}</span>
+                      <span className="min-w-0 truncate">{ride.endPoint.address || t('ridesUx.addressAfterAcceptance')}</span>
                     </p>
                   </div>
                   <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs">

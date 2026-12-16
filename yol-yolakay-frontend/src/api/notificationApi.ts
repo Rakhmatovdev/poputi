@@ -1,17 +1,30 @@
 import axiosClient from './axiosClient';
+import type { Notification } from '../types';
 
-type ApiEnvelope<T> = { success: boolean; message?: string; data?: T };
-const payload = <T>(res: unknown): T => (res as ApiEnvelope<T>).data as T;
+interface NotificationPage {
+  data: Notification[];
+  pagination: { page: number; hasNextPage: boolean };
+}
+
+export const notificationKeys = {
+  account: (userId: string | undefined) => ['notifications', userId] as const,
+  list: (userId: string | undefined, unreadOnly: boolean) =>
+    [...notificationKeys.account(userId), 'list', unreadOnly] as const,
+  count: (userId: string | undefined) => [...notificationKeys.account(userId), 'count'] as const,
+};
 
 export const notificationApi = {
-  getNotifications: (page = 1, limit = 20) =>
-    axiosClient.get(`/notifications?page=${page}&limit=${limit}`).then(res => res as any),
-
-  markRead: (id: string) => axiosClient.patch(`/notifications/${id}/read`).then(res => payload(res)),
-
-  markAllRead: () => axiosClient.patch('/notifications/read-all').then(res => payload(res)),
-
-  deleteNotification: (id: string) => axiosClient.delete(`/notifications/${id}`).then(res => payload(res)),
-
-  getUnreadCount: () => axiosClient.get('/notifications/unread-count').then(res => payload<{ unreadCount: number }>(res).unreadCount),
+  getNotifications: (page: number, unreadOnly: boolean, signal: AbortSignal) =>
+    axiosClient.get<unknown, NotificationPage>('/notifications', {
+      params: { page, unread: unreadOnly },
+      signal,
+    }),
+  markRead: (id: string) => axiosClient.patch(`/notifications/${id}/read`),
+  markAllRead: () => axiosClient.patch('/notifications/read-all'),
+  getUnreadCount: async (signal: AbortSignal) => {
+    const { data } = await axiosClient.get<unknown, { data: { unreadCount: number } }>(
+      '/notifications/unread-count', { signal },
+    );
+    return data.unreadCount;
+  },
 };

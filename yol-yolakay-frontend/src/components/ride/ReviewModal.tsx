@@ -77,6 +77,8 @@ const ReviewModal: React.FC<ReviewModalProps> = ({ isOpen, onClose, rideId, driv
                 <motion.button
                   key={star}
                   type="button"
+                  aria-label={`${star} / 5`}
+                  aria-pressed={selectedRating === star}
                   whileHover={{ scale: 1.2 }}
                   whileTap={{ scale: 0.9 }}
                   onMouseEnter={() => setHoveredStar(star)}

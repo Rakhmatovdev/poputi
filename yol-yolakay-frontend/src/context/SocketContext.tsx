@@ -4,7 +4,7 @@ import { io, Socket } from 'socket.io-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../store/authStore';
 import { rideKeys } from '../api/rideQueries';
-import { useNotificationStore } from '../store/notificationStore';
+import { notificationKeys } from '../api/notificationApi';
 
 interface SocketContextValue {
   socket: Socket | null;
@@ -22,7 +22,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   const [isConnected, setIsConnected] = useState(false);
   const accessToken = useAuthStore((s) => s.accessToken);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const addNotification = useNotificationStore((s) => s.addNotification);
+  const userId = useAuthStore((s) => s.user?._id);
 
   useEffect(() => {
     if (!isAuthenticated || !accessToken) {
@@ -38,15 +38,21 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     const nextSocket = io(socketUrl, {
       auth: { token: accessToken },
       transports: ['websocket', 'polling'],
-      reconnectionAttempts: 5,
       reconnectionDelay: 2000,
     });
 
     setSocket(nextSocket);
 
+    const refreshNotifications = () => {
+      if (!userId || useAuthStore.getState().user?._id !== userId) return;
+      const queryKey = notificationKeys.account(userId);
+      void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }));
+    };
+
     let connectedOnce = false;
     nextSocket.on('connect', () => {
       setIsConnected(true);
+      refreshNotifications();
       if (connectedOnce) {
         for (const queryKey of [rideKeys.active, ['rideDetails'], ['rideOffers'], rideKeys.history]) {
           void queryClient.invalidateQueries({ queryKey, refetchType: 'active' });
@@ -82,10 +88,14 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       refreshRide(event);
       void queryClient.invalidateQueries({ queryKey: rideKeys.history });
     });
-    nextSocket.on('notification:new', ({ notification }) => addNotification(notification));
+    nextSocket.on('notification:new', refreshNotifications);
+    nextSocket.on('notification:updated', refreshNotifications);
     nextSocket.on('ride:payment_updated', ({ rideId }) => {
       void queryClient.invalidateQueries({ queryKey: rideKeys.detail(rideId) });
       void queryClient.invalidateQueries({ queryKey: rideKeys.history });
+    });
+    nextSocket.on('ride:sos_updated', ({ rideId }: { rideId: string }) => {
+      void queryClient.invalidateQueries({ queryKey: ['rideSos', rideId] });
     });
 
     // Keep the backend's Redis-based online presence key alive (expires after 35s of silence)
@@ -100,7 +110,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       setSocket((current) => (current === nextSocket ? null : current));
       setIsConnected(false);
     };
-  }, [accessToken, addNotification, isAuthenticated, queryClient]);
+  }, [accessToken, isAuthenticated, queryClient, userId]);
 
   const value = useMemo(() => ({ socket, isConnected }), [socket, isConnected]);
 

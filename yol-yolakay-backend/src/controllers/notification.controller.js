@@ -2,7 +2,7 @@
 
 const Notification = require('../models/Notification');
 const { success, error, paginated } = require('../utils/apiResponse');
-const logger = require('../utils/logger');
+const { markNotificationRead, notifyNotificationChange } = require('../services/notificationService');
 
 /**
  * GET /api/notifications
@@ -20,17 +20,15 @@ async function getNotifications(req, res, next) {
       query.isRead = false;
     }
 
-    const [notifications, total, unreadCount] = await Promise.all([
+    const [notifications, total] = await Promise.all([
       Notification.find(query)
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit),
       Notification.countDocuments(query),
-      Notification.countDocuments({ recipient: req.user._id, isRead: false }),
     ]);
 
-    const response = paginated(res, notifications, total, page, limit, 'Notifications retrieved');
-    return response;
+    return paginated(res, notifications, total, page, limit, 'Notifications retrieved');
   } catch (err) {
     next(err);
   }
@@ -58,19 +56,12 @@ async function getUnreadCount(req, res, next) {
  */
 async function markRead(req, res, next) {
   try {
-    const notification = await Notification.findOne({
-      _id: req.params.id,
-      recipient: req.user._id,
-    });
+    const filter = { _id: req.params.id, recipient: req.user._id };
+    const updated = await markNotificationRead(req.app.get('io'), filter);
+    const notification = updated ?? await Notification.findOne(filter);
 
     if (!notification) {
       return error(res, 'Notification not found', 404);
-    }
-
-    if (!notification.isRead) {
-      notification.isRead = true;
-      notification.readAt = new Date();
-      await notification.save();
     }
 
     return success(res, { notification }, 'Notification marked as read');
@@ -89,6 +80,7 @@ async function markAllRead(req, res, next) {
       { recipient: req.user._id, isRead: false },
       { isRead: true, readAt: new Date() }
     );
+    if (result.modifiedCount > 0) notifyNotificationChange(req.app.get('io'), req.user._id);
 
     return success(
       res,
@@ -115,6 +107,7 @@ async function deleteNotification(req, res, next) {
       return error(res, 'Notification not found', 404);
     }
 
+    notifyNotificationChange(req.app.get('io'), req.user._id);
     return success(res, null, 'Notification deleted successfully');
   } catch (err) {
     next(err);

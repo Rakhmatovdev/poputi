@@ -96,7 +96,7 @@ const OtpVerifyPage: React.FC = () => {
               <small>{t('auth.otp.title')}</small>
               <h2>{phoneNumber}</h2>
             </div>
-            <LockKeyhole size={20} className="text-[#ff6b1a]" />
+            <LockKeyhole size={20} className="text-[var(--accent)]" />
           </header>
 
           {devOtp && <div className="auth-demo-code">{t('auth.demo.code')} <strong>{devOtp}</strong></div>}
@@ -133,6 +133,7 @@ const OtpVerifyPage: React.FC = () => {
 
           <Button
             type="button"
+            className="journey-primary"
             fullWidth
             loading={verifyOtpMutation.isPending}
             disabled={code.join('').length !== 4}

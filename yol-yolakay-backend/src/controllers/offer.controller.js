@@ -3,6 +3,7 @@
 const Joi = require('joi');
 const mongoose = require('mongoose');
 const { OPEN, fail, acceptOffer: accept, declineOffer } = require('../services/rideLifecycle');
+const { toRidePreview } = require('../services/ridePreview');
 const Offer = require('../models/Offer');
 const Ride = require('../models/Ride');
 const DriverProfile = require('../models/DriverProfile');
@@ -133,7 +134,7 @@ async function createOffer(req, res, next) {
         message,
       }], { session });
 
-      await offer.populate('driver', 'firstName lastName phoneNumber avatar isOnline');
+      await offer.populate('driver', 'firstName lastName avatar isOnline');
 
       await Ride.updateOne({ _id: rideId }, {
         $set: { status: 'offered' }, $min: { firstOfferAt: offer.createdAt }, $inc: { __v: 1 },
@@ -186,7 +187,13 @@ async function getOffersByRide(req, res, next) {
       .populate('driver', 'firstName lastName phoneNumber avatar isOnline')
       .sort({ offeredPrice: 1, createdAt: 1 });
 
-    return success(res, { offers }, 'Offers retrieved successfully');
+    const visibleOffers = offers.map((offer) => {
+      if (isAdmin || String(ride.acceptedOffer) === String(offer._id)) return offer;
+      const data = offer.toJSON();
+      if (data.driver) delete data.driver.phoneNumber;
+      return data;
+    });
+    return success(res, { offers: visibleOffers }, 'Offers retrieved successfully');
   } catch (err) {
     next(err);
   }
@@ -216,7 +223,12 @@ async function getMyOffers(req, res, next) {
       Offer.countDocuments(query),
     ]);
 
-    return paginated(res, offers, total, page, limit, 'Driver offers retrieved');
+    const visibleOffers = offers.map((offer) => {
+      const ride = offer.ride;
+      if (!ride || String(ride.acceptedOffer) === String(offer._id)) return offer;
+      return { ...offer.toJSON(), ride: toRidePreview(ride) };
+    });
+    return paginated(res, visibleOffers, total, page, limit, 'Driver offers retrieved');
   } catch (err) {
     next(err);
   }

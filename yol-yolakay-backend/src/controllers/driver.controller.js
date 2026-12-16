@@ -358,6 +358,79 @@ async function getDriverHistory(req, res, next) {
   }
 }
 
+/**
+ * GET /api/drivers/stats
+ * Driver earnings & performance analytics (today, 7-day breakdown, all-time)
+ */
+async function getDriverStats(req, res, next) {
+  try {
+    const [profile, acceptedOffers] = await Promise.all([
+      DriverProfile.findOne({ user: req.user._id }).lean(),
+      Offer.find({ driver: req.user._id, status: 'accepted' }).select('ride offeredPrice').lean(),
+    ]);
+
+    const offerByRide = new Map(acceptedOffers.map((o) => [o.ride.toString(), o.offeredPrice || 0]));
+    const rideIds = acceptedOffers.map((o) => o.ride);
+
+    const completedRides = await Ride.find({
+      _id: { $in: rideIds },
+      status: 'completed',
+    })
+      .select('proposedPrice cashPayment passengerRating updatedAt createdAt')
+      .lean();
+
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const sevenDaysAgo = new Date(todayStart);
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+
+    const dailyMap = new Map();
+    for (let i = 0; i < 7; i += 1) {
+      const d = new Date(sevenDaysAgo);
+      d.setDate(sevenDaysAgo.getDate() + i);
+      const key = d.toISOString().slice(0, 10);
+      dailyMap.set(key, { date: key, earnings: 0, rides: 0 });
+    }
+
+    let todayEarnings = 0;
+    let todayRides = 0;
+    let totalEarnings = 0;
+    let weekEarnings = 0;
+
+    for (const ride of completedRides) {
+      const fare = ride.cashPayment?.amount ?? offerByRide.get(ride._id.toString()) ?? ride.proposedPrice ?? 0;
+      const dt = new Date(ride.updatedAt || ride.createdAt);
+      const key = dt.toISOString().slice(0, 10);
+
+      totalEarnings += fare;
+      if (dt >= todayStart) {
+        todayEarnings += fare;
+        todayRides += 1;
+      }
+      if (dailyMap.has(key)) {
+        const entry = dailyMap.get(key);
+        entry.earnings += fare;
+        entry.rides += 1;
+        weekEarnings += fare;
+      }
+    }
+
+    return success(res, {
+      stats: {
+        todayEarnings,
+        todayRides,
+        weekEarnings,
+        totalEarnings,
+        totalCompleted: completedRides.length,
+        rating: profile?.rating ?? 5.0,
+        dailyChart: Array.from(dailyMap.values()),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   registerProfile,
   updateProfile,
@@ -368,4 +441,5 @@ module.exports = {
   getMyProfile,
   updateLocation,
   getDriverHistory,
+  getDriverStats,
 };

@@ -4,16 +4,13 @@ const DriverTrip = require('../models/DriverTrip');
 const DriverProfile = require('../models/DriverProfile');
 const mongoose = require('mongoose');
 const { fail } = require('../services/rideLifecycle');
+const { legacyCityFilter, toRidePreview } = require('../services/ridePreview');
 const Ride = require('../models/Ride');
 const Offer = require('../models/Offer');
 const { success, error } = require('../utils/apiResponse');
 
 function normalizeCity(value) {
   return String(value || '').trim();
-}
-
-function escapeRegex(value) {
-  return value.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
 }
 
 async function createTrip(req, res, next) {
@@ -104,10 +101,14 @@ async function getMatchingRides(req, res, next) {
       return error(res, 'Only scheduled trips can be matched', 400);
     }
 
-    const originPattern = new RegExp(escapeRegex(trip.originCity), 'i');
-    const destinationPattern = new RegExp(escapeRegex(trip.destinationCity), 'i');
-
     const offeredRideIds = await Offer.find({ driver: req.user._id }).distinct('ride');
+
+    const origin = [{ originCity: trip.originCity }];
+    const destination = [{ destinationCity: trip.destinationCity }];
+    const legacyOrigin = legacyCityFilter('originCity', 'startPoint.address', trip.originCity);
+    const legacyDestination = legacyCityFilter('destinationCity', 'endPoint.address', trip.destinationCity);
+    if (legacyOrigin) origin.push(legacyOrigin);
+    if (legacyDestination) destination.push(legacyDestination);
 
     const rides = await Ride.find({
       _id: { $nin: offeredRideIds },
@@ -116,26 +117,12 @@ async function getMatchingRides(req, res, next) {
       dropoffType: trip.exactAddressAvailable
         ? { $in: ['city_center', 'exact_address'] }
         : { $ne: 'exact_address' },
-      $and: [
-        {
-          $or: [
-            { originCity: trip.originCity },
-            { 'startPoint.address': originPattern },
-          ],
-        },
-        {
-          $or: [
-            { destinationCity: trip.destinationCity },
-            { 'endPoint.address': destinationPattern },
-          ],
-        },
-      ],
+      $and: [{ $or: origin }, { $or: destination }],
     })
-      .populate('passenger', 'firstName lastName phoneNumber avatar')
       .sort({ proposedPrice: -1, createdAt: 1 })
       .limit(50);
 
-    return success(res, { trip, rides }, 'Matching rides retrieved successfully');
+    return success(res, { trip, rides: rides.map(toRidePreview) }, 'Matching rides retrieved successfully');
   } catch (err) {
     next(err);
   }
@@ -164,9 +151,188 @@ async function cancelTrip(req, res, next) {
   }
 }
 
+const CITY_COORDS = {
+  Toshkent: [69.240562, 41.311081],
+  Samarqand: [66.959722, 39.654167],
+  Buxoro: [64.428611, 39.774722],
+  Andijon: [72.34424, 40.78206],
+  "Farg'ona": [71.786389, 40.386389],
+  Namangan: [71.668333, 41.001111],
+  Qashqadaryo: [65.789056, 38.860556],
+  Surxondaryo: [67.278333, 37.224167],
+  Jizzax: [67.842222, 40.115833],
+  Sirdaryo: [68.781077, 40.491509],
+  Navoiy: [65.379167, 40.084444],
+  Xorazm: [60.633333, 41.55],
+  "Qoraqalpog'iston": [59.610278, 42.453056],
+};
+
+/**
+ * GET /api/driver-trips/public
+ * Browse scheduled intercity driver trips with available seats (BlaBlaCar-style)
+ */
+async function getPublicTrips(req, res, next) {
+  try {
+    const { originCity, destinationCity, date, maxPrice, minSeats } = req.query;
+    const query = {
+      status: 'scheduled',
+      availableSeats: { $gte: Math.max(1, parseInt(minSeats, 10) || 1) },
+      departureTime: { $gte: new Date(Date.now() - 15 * 60 * 1000) },
+    };
+
+    if (originCity) query.originCity = String(originCity).trim();
+    if (destinationCity) query.destinationCity = String(destinationCity).trim();
+    if (maxPrice && Number(maxPrice) > 0) {
+      query.pricePerSeat = { $lte: Number(maxPrice) };
+    }
+    if (date) {
+      const start = new Date(date);
+      if (!Number.isNaN(start.getTime())) {
+        const end = new Date(start);
+        end.setDate(end.getDate() + 1);
+        query.departureTime = { $gte: start, $lt: end };
+      }
+    }
+
+    const trips = await DriverTrip.find(query)
+      .populate('driver', 'firstName lastName phoneNumber avatar isOnline')
+      .sort({ departureTime: 1 })
+      .limit(50)
+      .lean();
+
+    const driverIds = [...new Set(trips.map((t) => t.driver?._id).filter(Boolean))];
+    const profiles = await DriverProfile.find({ user: { $in: driverIds } }).lean();
+    const profileMap = new Map(profiles.map((p) => [p.user.toString(), p]));
+
+    const enriched = trips.map((trip) => {
+      const profile = trip.driver?._id ? profileMap.get(trip.driver._id.toString()) : null;
+      return {
+        ...trip,
+        driverProfile: profile
+          ? {
+              carBrand: profile.carBrand,
+              carColor: profile.carColor,
+              carNumber: profile.carNumber,
+              carYear: profile.carYear,
+              totalSeats: profile.totalSeats,
+              rating: profile.rating,
+              totalRides: profile.totalRides,
+              isApproved: profile.isApproved,
+            }
+          : null,
+      };
+    });
+
+    return success(res, { trips: enriched }, 'Public driver trips retrieved successfully');
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/driver-trips/:id/book
+ * Atomically book seats on a scheduled driver trip and create an accepted Ride + Offer
+ */
+async function bookPublicTrip(req, res, next) {
+  try {
+    const seats = Math.max(1, parseInt(req.body.seats, 10) || 1);
+    const notes = typeof req.body.notes === 'string' ? req.body.notes.trim().slice(0, 500) : undefined;
+    const dropoffType = req.body.dropoffType === 'exact_address' ? 'exact_address' : 'city_center';
+
+    const existingActive = await Ride.findOne({
+      passenger: req.user._id,
+      status: { $in: ['pending', 'offered', 'accepted', 'in_progress'] },
+    });
+    if (existingActive) {
+      return error(res, 'Sizda allaqachon aktiv safar mavjud. Avval uni yakunlang yoki bekor qiling.', 409);
+    }
+
+    const updatedTrip = await DriverTrip.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        status: 'scheduled',
+        availableSeats: { $gte: seats },
+        driver: { $ne: req.user._id },
+      },
+      { $inc: { availableSeats: -seats } },
+      { new: true }
+    );
+
+    if (!updatedTrip) {
+      return error(res, "Bu reysda yetarli bo'sh o'rin qolmagan yoki reys mavjud emas", 409);
+    }
+
+    if (updatedTrip.availableSeats === 0) {
+      updatedTrip.status = 'full';
+      await updatedTrip.save();
+    }
+
+    const driverProfile = await DriverProfile.findOne({ user: updatedTrip.driver });
+    const startCoords = CITY_COORDS[updatedTrip.originCity] || [69.240562, 41.311081];
+    const endCoords = CITY_COORDS[updatedTrip.destinationCity] || [66.959722, 39.654167];
+    const totalPrice = updatedTrip.pricePerSeat * seats;
+
+    const ride = await Ride.create({
+      passenger: req.user._id,
+      startPoint: {
+        address: req.body.pickupAddress || `${updatedTrip.originCity} markazi`,
+        location: { type: 'Point', coordinates: startCoords },
+      },
+      endPoint: {
+        address: req.body.dropoffAddress || `${updatedTrip.destinationCity} markazi`,
+        location: { type: 'Point', coordinates: endCoords },
+      },
+      originCity: updatedTrip.originCity,
+      destinationCity: updatedTrip.destinationCity,
+      proposedPrice: totalPrice,
+      dropoffType,
+      passengerCount: seats,
+      scheduledAt: updatedTrip.departureTime,
+      notes,
+      status: 'accepted',
+      acceptedAt: new Date(),
+    });
+
+    const offer = await Offer.create({
+      ride: ride._id,
+      driver: updatedTrip.driver,
+      driverTrip: updatedTrip._id,
+      offeredPrice: totalPrice,
+      availableSeats: seats,
+      carInfo: {
+        brand: driverProfile?.carBrand || 'Avtomobil',
+        color: driverProfile?.carColor || '',
+        number: driverProfile?.carNumber || '',
+        year: driverProfile?.carYear,
+        totalSeats: driverProfile?.totalSeats,
+        rating: driverProfile?.rating,
+      },
+      status: 'accepted',
+    });
+
+    ride.acceptedOffer = offer._id;
+    await ride.save();
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`user_${updatedTrip.driver}`).emit('offer:accepted', {
+        rideId: ride._id,
+        offerId: offer._id,
+        tripId: updatedTrip._id,
+      });
+    }
+
+    return success(res, { ride, offer, trip: updatedTrip }, 'Joy muvaffaqiyatli band qilindi', 201);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createTrip,
   getMyTrips,
   getMatchingRides,
   cancelTrip,
+  getPublicTrips,
+  bookPublicTrip,
 };

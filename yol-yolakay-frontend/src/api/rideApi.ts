@@ -1,5 +1,5 @@
 import axiosClient from './axiosClient';
-import type { Ride, RideHistoryStatus } from '../types';
+import type { PaginatedResponse, Ride, RideHistoryStatus, RidePreview } from '../types';
 
 interface RideHistory {
   data: Ride[];
@@ -25,6 +25,13 @@ export const rideApi = {
       femaleOnly?: boolean;
       nonSmoking?: boolean;
     };
+    rideType?: 'passenger' | 'parcel';
+    scheduledAt?: string | null;
+    parcelDetails?: {
+      weightKg?: number;
+      description?: string;
+      receiverPhone?: string;
+    };
   }) => axiosClient.post('/rides', data).then(res => payload<{ ride: Ride }>(res).ride),
 
   getActiveRide: () => axiosClient.get('/rides/active').then(res => payload<{ ride: Ride | null }>(res)),
@@ -36,6 +43,9 @@ export const rideApi = {
     axiosClient.patch(`/rides/${id}/cancel`, { reason }).then(res => payload<{ ride: any }>(res).ride),
 
   getRideById: (id: string) => axiosClient.get(`/rides/${id}`).then(res => payload<{ ride: Ride }>(res).ride),
+
+  getDriverRide: (id: string) =>
+    axiosClient.get(`/rides/${id}`).then(res => payload<{ ride: Ride | RidePreview }>(res).ride),
 
   searchRides: (params: {
     fromAddress?: string;
@@ -59,11 +69,16 @@ export const rideApi = {
   },
 
   getActiveRides: (params?: { page?: number; limit?: number }) =>
-    axiosClient.get('/rides/active-list', { params }).then(res => res as any),
+    axiosClient.get<unknown, Pick<PaginatedResponse<RidePreview>, 'data'>>('/rides/active-list', { params }),
 
   reviewRide: (rideId: string, rating: number) =>
     axiosClient.post(`/rides/${rideId}/review`, { rating }).then(res => payload<{ rating: number; isReviewed: boolean }>(res)),
 
+  startRide: (id: string) => axiosClient.patch(`/rides/${id}/start`),
+
   completeRide: (rideId: string) =>
     axiosClient.patch(`/rides/${rideId}/complete`).then(res => payload<{ ride: any }>(res).ride),
+
+  getPublicTrack: (token: string) =>
+    axiosClient.get(`/rides/public/track/${token}`).then(res => payload<{ track: any }>(res).track),
 };

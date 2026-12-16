@@ -8,6 +8,12 @@ const driverTripController = require('../controllers/driverTrip.controller');
 const router = express.Router();
 
 router.use(authenticate);
+
+// Passenger-accessible scheduled trips browse & booking
+router.get('/public', driverTripController.getPublicTrips);
+router.post('/:id/book', driverTripController.bookPublicTrip);
+
+// Driver-only trip management
 router.use(requireRole('driver'));
 
 router.post('/', driverTripController.createTrip);

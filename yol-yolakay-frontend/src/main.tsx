@@ -8,10 +8,10 @@ import { ConfirmProvider } from './components/common/ConfirmProvider';
 import { ToastProvider } from './components/common/ToastProvider';
 import './i18n'; // initialize i18n
 import './index.css';
+import './journey.css';
 import AndroidPush from './components/common/AndroidPush';
 import App from './App.tsx';
 import { useAuthStore } from './store/authStore';
-import { useNotificationStore } from './store/notificationStore';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,7 +25,6 @@ const queryClient = new QueryClient({
 useAuthStore.subscribe((current, previous) => {
   if (previous.user && previous.user._id !== current.user?._id) {
     queryClient.clear();
-    useNotificationStore.getState().clearAll();
   }
 });
 

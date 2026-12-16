@@ -112,19 +112,17 @@ function registerChatHandlers(socket, io) {
         }
       }
 
-      await Message.updateMany(
-        {
-          _id: { $in: messageIds },
-          ride: rideId,
-          receiver: userId,
-          isRead: false,
-        },
-        { isRead: true, readAt: new Date() }
-      );
+      const receivedIds = await Message.distinct('_id', {
+        _id: { $in: messageIds },
+        ride: rideId,
+        receiver: userId,
+      });
+      if (!receivedIds.length) return;
+      await Message.updateMany({ _id: { $in: receivedIds }, isRead: false }, { isRead: true, readAt: new Date() });
 
       // Notify sender about read status
       socket.to(`ride_${rideId}`).emit('message:read:ack', {
-        messageIds,
+        messageIds: receivedIds,
         readBy: userId,
         rideId,
       });
@@ -167,7 +165,7 @@ function registerChatHandlers(socket, io) {
 
       const messages = await Message.find({ ride: rideId })
         .populate('sender', 'firstName lastName avatar')
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit);
 

@@ -45,4 +45,17 @@ export const driverApi = {
 
   getDriverHistory: (page = 1, limit = 20) =>
     axiosClient.get(`/drivers/history?page=${page}&limit=${limit}`).then(res => res as any),
+
+  getDriverStats: () =>
+    axiosClient.get('/drivers/stats').then(res => payload<{
+      stats: {
+        todayEarnings: number;
+        todayRides: number;
+        weekEarnings: number;
+        totalEarnings: number;
+        totalCompleted: number;
+        rating: number;
+        dailyChart: Array<{ date: string; earnings: number; rides: number }>;
+      };
+    }>(res).stats),
 };

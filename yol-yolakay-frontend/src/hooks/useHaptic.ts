@@ -3,6 +3,7 @@
  */
 export function triggerHaptic(pattern: number | number[] = 15) {
   if (typeof window !== 'undefined' && 'vibrate' in navigator) {
+    if (localStorage.getItem('pref_haptic_enabled') === 'false') return;
     try {
       navigator.vibrate(pattern);
     } catch {

@@ -1,4 +1,4 @@
-import { ArrowRight, Route } from 'lucide-react';
+import { ArrowRight, MessageSquare, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { Ride } from '../../types';
@@ -8,27 +8,32 @@ export default function ActiveRidePanel({ ride }: { ride: Ride }) {
   const { t, i18n } = useTranslation();
   const fare = (ride.acceptedOffer?.offeredPrice ?? ride.proposedPrice).toLocaleString(i18n.language);
   const cta = ride.status === 'pending' || ride.status === 'offered' ? 'viewOffers' : 'viewRide';
+  const ridePath = '/offers/' + ride._id;
 
   return (
-    <section className="mx-auto max-w-xl px-4 py-6 sm:py-10" aria-labelledby="active-ride-title">
-      <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-1)]">
-        <header className="flex items-start gap-3 border-b border-[var(--border)] p-5">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--surface-2)] text-[var(--accent)]">
-            <Route size={22} aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h1 id="active-ride-title" className="text-xl font-bold">{t('ridesUx.active')}</h1>
-            <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{t('ridesUx.status.' + ride.status)}</p>
-          </div>
+    <section className="journey-workspace" aria-labelledby="active-ride-title">
+      <header className="journey-heading">
+        <h1 id="active-ride-title">{t('ridesUx.active')}</h1>
+      </header>
+      <div className="journey-card journey-ride-summary journey-active-panel">
+        <header className="journey-card-head">
+          <h2>{t('ridePlanner.route')}</h2>
+          <span className="journey-status">{t('ridesUx.status.' + ride.status)}</span>
         </header>
-        <div className="grid gap-4 p-5">
-          <RouteLegs start={ride.startPoint.address} end={ride.endPoint.address} />
-          <p className="rounded-lg bg-[var(--surface-2)] px-3 py-2 text-sm font-bold">
-            {t('ridesUx.fare', { fare })}
-          </p>
-          <Link to={`/offers/${ride._id}`} className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-[var(--accent)] px-4 font-semibold text-[#20150f]">
+        <RouteLegs start={ride.startPoint.address} end={ride.endPoint.address} />
+        <div className="journey-ride-foot">
+          <strong>{t('ridesUx.fare', { fare })}</strong>
+          <span className="journey-status"><Users size={16} aria-hidden="true" />{t('ridesUx.party', { count: ride.passengerCount })}</span>
+        </div>
+        <div className="journey-action-row">
+          <Link to={ridePath} className="journey-primary">
             {t('ridesUx.' + cta)} <ArrowRight size={18} aria-hidden="true" />
           </Link>
+          {ride.acceptedOffer?.driver && (
+            <Link to={ridePath + '?chat=1'} className="driver-request-link">
+              <MessageSquare size={17} aria-hidden="true" />{t('pilot.chat')}
+            </Link>
+          )}
         </div>
       </div>
     </section>

@@ -4,6 +4,7 @@
  */
 const playTone = (freq: number, durationSec: number, type: OscillatorType = 'sine', delayMs = 0) => {
   try {
+    if (typeof window !== 'undefined' && localStorage.getItem('pref_sound_enabled') === 'false') return;
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 

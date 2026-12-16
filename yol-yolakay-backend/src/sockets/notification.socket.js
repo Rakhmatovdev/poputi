@@ -1,7 +1,7 @@
 'use strict';
 
-const redisClient = require('../config/redis');
 const Notification = require('../models/Notification');
+const { markNotificationRead } = require('../services/notificationService');
 const logger = require('../utils/logger');
 
 /**
@@ -32,14 +32,12 @@ function registerNotificationHandlers(socket, io) {
    * notification:mark-read - Mark a notification as read
    * Data: { notificationId }
    */
-  socket.on('notification:mark-read', async ({ notificationId }) => {
+  socket.on('notification:mark-read', async (payload) => {
     try {
+      const notificationId = payload?.notificationId;
       if (!notificationId) return;
 
-      await Notification.findOneAndUpdate(
-        { _id: notificationId, recipient: userId },
-        { isRead: true, readAt: new Date() }
-      );
+      await markNotificationRead(io, { _id: notificationId, recipient: userId });
 
       // Send updated unread count
       const count = await Notification.countDocuments({
@@ -54,32 +52,4 @@ function registerNotificationHandlers(socket, io) {
   });
 }
 
-/**
- * Helper: Emit notification to user via socket if they are online
- * This is exported for use in controllers/services
- *
- * @param {Object} io - Socket.io server instance
- * @param {string} userId - Target user ID
- * @param {Object} notification - Notification object
- */
-async function emitNotification(io, userId, notification) {
-  try {
-    // Check if user is online in Redis
-    const isOnline = await redisClient.get(`online:${userId.toString()}`);
-
-    if (isOnline) {
-      io.to(userId.toString()).emit('notification:new', { notification });
-      logger.debug(`Real-time notification emitted to user ${userId}`);
-      return true;
-    } else {
-      logger.debug(`User ${userId} offline, notification stored in DB only`);
-      return false;
-    }
-  } catch (error) {
-    logger.error('emitNotification error:', error.message);
-    return false;
-  }
-}
-
 module.exports = registerNotificationHandlers;
-module.exports.emitNotification = emitNotification;

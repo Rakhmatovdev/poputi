@@ -1,7 +1,6 @@
 'use strict';
 
 const Notification = require('../models/Notification');
-const redisClient = require('../config/redis');
 const logger = require('../utils/logger');
 const { sendPush } = require('./pushService');
 
@@ -33,28 +32,27 @@ async function createNotification({ recipient, type, title, body, data = {} }) {
 }
 
 /**
- * Send notification to user via Socket.io if online
+ * Send notification to active sockets in the recipient's personal room
  * @param {Object} io - Socket.io instance
  * @param {string} userId - User ID to send to
  * @param {Object} notification - Notification object
  */
-async function sendToSocket(io, userId, notification) {
-  if (!io) return;
-  try {
-    // Check if user is online in Redis
-    const isOnline = await redisClient.get(`online:${userId}`);
+function sendToSocket(io, userId, notification) {
+  io?.to(userId.toString()).emit('notification:new', { notification });
+}
 
-    if (isOnline) {
-      io.to(userId.toString()).emit('notification:new', {
-        notification,
-      });
-      logger.debug(`Socket notification sent to user ${userId}`);
-    } else {
-      logger.debug(`User ${userId} is offline, notification saved to DB only`);
-    }
-  } catch (error) {
-    logger.error('Failed to send socket notification:', error.message);
-  }
+function notifyNotificationChange(io, recipient) {
+  io?.to(recipient.toString()).emit('notification:updated');
+}
+
+async function markNotificationRead(io, filter) {
+  const notification = await Notification.findOneAndUpdate(
+    { ...filter, isRead: { $ne: true } },
+    { isRead: true, readAt: new Date() },
+    { new: true }
+  );
+  if (notification) notifyNotificationChange(io, filter.recipient);
+  return notification;
 }
 
 /**
@@ -70,7 +68,7 @@ async function sendToSocket(io, userId, notification) {
  */
 async function notify(io, { recipient, type, title, body, data = {} }) {
   const notification = await createNotification({ recipient, type, title, body, data });
-  await sendToSocket(io, recipient, notification);
+  sendToSocket(io, recipient, notification);
   void sendPush(notification).catch(() => logger.warn('FCM delivery failed'));
   return notification;
 }
@@ -78,5 +76,7 @@ async function notify(io, { recipient, type, title, body, data = {} }) {
 module.exports = {
   createNotification,
   sendToSocket,
+  notifyNotificationChange,
+  markNotificationRead,
   notify,
 };

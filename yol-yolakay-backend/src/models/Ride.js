@@ -108,6 +108,22 @@ const rideSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    rideType: {
+      type: String,
+      enum: ['passenger', 'parcel'],
+      default: 'passenger',
+    },
+    parcelDetails: {
+      weightKg: { type: Number, min: 0.1, max: 100, default: null },
+      description: { type: String, trim: true, maxlength: 200, default: null },
+      receiverPhone: { type: String, trim: true, maxlength: 30, default: null },
+    },
+    shareToken: {
+      type: String,
+      unique: true,
+      sparse: true,
+      index: true,
+    },
     estimatedDistance: {
       type: Number, // km
       default: null,

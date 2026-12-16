@@ -7,7 +7,10 @@ const support = require('../controllers/rideSupport.controller');
 const authenticate = require('../middlewares/auth.middleware');
 const { requirePermissionOrRole, requireRole } = require('../middlewares/role.middleware');
 
-// All routes require authentication
+// Public read-only live trip tracking (no auth required)
+router.get('/public/track/:token', rideController.getPublicTrackByToken);
+
+// All other routes require authentication
 router.use(authenticate);
 
 // GET /api/rides/active (must be before /:id)
@@ -36,6 +39,9 @@ router.patch('/:id/cancel', rideController.cancelRide);
 
 // POST /api/rides/:id/review
 router.post('/:id/review', rideController.reviewRide);
+
+// PATCH /api/rides/:id/start
+router.patch('/:id/start', requireRole('driver'), rideController.startRide);
 
 // PATCH /api/rides/:id/complete
 router.patch('/:id/complete', rideController.completeRide);

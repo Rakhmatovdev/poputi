@@ -53,9 +53,9 @@ export default function RideHistoryPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 px-4 py-6">
-      <header>
-        <h1 className="text-2xl font-bold">{t('history.title')}</h1>
+    <div className="journey-workspace space-y-4">
+      <header className="journey-heading">
+        <h1>{t('history.title')}</h1>
         {Boolean(pageCashTotal) && (
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             {t('ridesUx.pageCash', { fare: pageCashTotal?.toLocaleString(i18n.language) })}
@@ -64,10 +64,10 @@ export default function RideHistoryPage() {
       </header>
       <div role="group" aria-label={t('ridesUx.filter')} className="flex flex-wrap gap-2">
         {historyFilters.map((item) => (
-          <Button key={item} type="button" variant={filter === item ? 'primary' : 'secondary'}
-            aria-pressed={filter === item} className="min-h-12" onClick={() => changePage(1, item)}>
+          <button key={item} type="button" className="journey-filter" aria-pressed={filter === item}
+            onClick={() => changePage(1, item)}>
             {t(item === 'all' ? 'ridesUx.all' : 'ridesUx.status.' + item)}
-          </Button>
+          </button>
         ))}
       </div>
 
@@ -87,14 +87,14 @@ export default function RideHistoryPage() {
           )}
         </div>
       ) : (
-        <ul className="space-y-3">
+        <ul className="journey-history-list">
           {history.data.data.map((ride) => {
             const draft = draftFromRide(ride);
             const id = routeKey(draft);
             const saved = savedRoutes.some((route) => route.id === id);
             const fare = (ride.acceptedOffer?.offeredPrice ?? ride.proposedPrice).toLocaleString(i18n.language);
             return (
-              <li key={ride._id} className="grid gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] p-4">
+              <li key={ride._id} className="journey-card driver-request">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge status={ride.status} label={t('ridesUx.status.' + ride.status)} />
                   <time dateTime={ride.createdAt} className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">

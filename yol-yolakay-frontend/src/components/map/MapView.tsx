@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   MapContainer,
   TileLayer,
@@ -152,6 +152,8 @@ interface MapViewProps {
   height?: string;
   center?: Coordinates;
   zoom?: number;
+  scrollWheelZoom?: boolean;
+  unavailableLabel?: string;
 }
 
 // Default center: Tashkent
@@ -165,30 +167,43 @@ export const MapView: React.FC<MapViewProps> = ({
   height = '100%',
   center,
   zoom = 13,
+  scrollWheelZoom = true,
+  unavailableLabel,
 }) => {
   const mapCenter = center || startLocation || DEFAULT_CENTER;
   const isDark = useIsDarkMap();
   const tile = isDark ? TILE_DARK : TILE_LIGHT;
+  const loadedSource = useRef<string | null>(null);
+  const [unavailableSource, setUnavailableSource] = useState<string | null>(null);
 
   return (
-    <div style={{ height, width: '100%' }} className="rounded-2xl overflow-hidden">
+    <div style={{ height, width: '100%' }} className="relative rounded-2xl overflow-hidden">
       <MapContainer
         center={[mapCenter.lat, mapCenter.lng]}
         zoom={zoom}
         style={{ height: '100%', width: '100%' }}
         zoomControl={false}
-        attributionControl={false}
+        scrollWheelZoom={scrollWheelZoom}
       >
         <ZoomControl position='bottomright' />
         <TileLayer
           key={isDark ? 'dark' : 'light'}
           url={tile.url}
           attribution={tile.attribution}
+          eventHandlers={unavailableLabel ? {
+            tileload: () => {
+              loadedSource.current = tile.url;
+              setUnavailableSource(null);
+            },
+            load: () => {
+              if (loadedSource.current !== tile.url) setUnavailableSource(tile.url);
+            },
+          } : undefined}
         />
 
         {onMapClick && <MapClickHandler onMapClick={onMapClick} />}
 
-        {center && <FlyTo center={center} zoom={zoom} />}
+        {center && !(startLocation && endLocation) && <FlyTo center={center} zoom={zoom} />}
 
         {startLocation && endLocation && (
           <FitBounds start={startLocation} end={endLocation} />
@@ -267,6 +282,9 @@ export const MapView: React.FC<MapViewProps> = ({
           </Marker>
         )}
       </MapContainer>
+      {unavailableLabel && unavailableSource === tile.url && (
+        <div className="planner-map-fallback" role="status">{unavailableLabel}</div>
+      )}
     </div>
   );
 };

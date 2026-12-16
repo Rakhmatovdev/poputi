@@ -14,20 +14,22 @@ const DriverHistoryPage: React.FC = () => {
     queryFn: () => driverApi.getDriverHistory(page),
   });
 
+  const { data: statsData } = useQuery({
+    queryKey: ['driverStats'],
+    queryFn: driverApi.getDriverStats,
+  });
+
   if (isLoading) {
     return <Loader />;
   }
 
   const rides = (historyData as any)?.data || [];
-  
   const completedRides = rides.filter((r: any) => r.status === 'completed');
-  const totalEarnings = completedRides.reduce((sum: number, r: any) => {
-    return sum + (r.cashPayment?.amount || 0);
-  }, 0);
-  const avgRating = completedRides.length > 0
-    ? completedRides.filter((r: any) => r.passengerRating).reduce((sum: number, r: any) => sum + (r.passengerRating || 0), 0) / 
-      Math.max(1, completedRides.filter((r: any) => r.passengerRating).length)
-    : 0;
+  const totalEarnings = statsData?.totalEarnings ?? completedRides.reduce((sum: number, r: any) => sum + (r.cashPayment?.amount || 0), 0);
+  const completedCount = statsData?.totalCompleted ?? completedRides.length;
+  const ratingVal = statsData?.rating ?? 0;
+  const dailyChart = statsData?.dailyChart ?? [];
+  const maxDaily = Math.max(1, ...dailyChart.map((d) => d.earnings));
 
   const pagination = (historyData as any)?.pagination || { totalPages: 1, page: 1 };
   const currentPage = pagination.page || page;
@@ -41,31 +43,70 @@ const DriverHistoryPage: React.FC = () => {
         </h2>
       </div>
 
-      {/* Earnings Summary */}
-      {rides.length > 0 && (
+      {/* Earnings Summary & 7-Day Analytics Chart */}
+      <div className="space-y-3">
         <div className="grid grid-cols-3 gap-3">
           <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-center">
             <TrendingUp size={18} className="text-emerald-400 mx-auto mb-1" />
-            <p className="text-[10px] text-[var(--text-secondary)] font-semibold uppercase">Tasdiqlangan naqd to‘lov</p>
+            <p className="text-[10px] text-[var(--text-secondary)] font-semibold uppercase">Jami daromad</p>
             <p className="font-bold text-sm text-emerald-400">{totalEarnings.toLocaleString()}</p>
-            <p className="text-[9px] text-[var(--text-secondary)]">so'm</p>
+            <p className="text-[9px] text-[var(--text-secondary)]">so&apos;m</p>
           </div>
           <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-2xl text-center">
             <CheckCircle2 size={18} className="text-blue-400 mx-auto mb-1" />
             <p className="text-[10px] text-[var(--text-secondary)] font-semibold uppercase">Yakunlangan</p>
-            <p className="font-bold text-sm text-blue-400">{completedRides.length}</p>
+            <p className="font-bold text-sm text-blue-400">{completedCount}</p>
             <p className="text-[9px] text-[var(--text-secondary)]">safar</p>
           </div>
           <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-center">
             <Star size={18} className="text-amber-400 mx-auto mb-1" />
-            <p className="text-[10px] text-[var(--text-secondary)] font-semibold uppercase">O'rtacha baho</p>
+            <p className="text-[10px] text-[var(--text-secondary)] font-semibold uppercase">Reyting</p>
             <p className="font-bold text-sm text-amber-400">
-              {avgRating > 0 ? avgRating.toFixed(1) : '—'}
+              {ratingVal > 0 ? ratingVal.toFixed(1) : '—'}
             </p>
             <p className="text-[9px] text-[var(--text-secondary)]">yulduz</p>
           </div>
         </div>
-      )}
+
+        {dailyChart.length > 0 && (
+          <div className="p-4 bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-bold text-[var(--text-primary)]">Oxirgi 7 kunlik daromad</p>
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  Bugun: {(statsData?.todayEarnings ?? 0).toLocaleString()} so&apos;m ({statsData?.todayRides ?? 0} safar)
+                </p>
+              </div>
+              <span className="text-xs font-extrabold text-[var(--accent)]">
+                {(statsData?.weekEarnings ?? 0).toLocaleString()} so&apos;m
+              </span>
+            </div>
+
+            <div className="grid grid-cols-7 gap-2 items-end h-24 pt-2">
+              {dailyChart.map((day) => {
+                const heightPct = day.earnings > 0 ? Math.max(12, Math.round((day.earnings / maxDaily) * 100)) : 6;
+                const label = new Date(day.date + 'T00:00:00').toLocaleDateString('uz-UZ', { weekday: 'short' });
+                return (
+                  <div key={day.date} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                    <div
+                      title={`${day.date}: ${day.earnings.toLocaleString()} so'm (${day.rides} safar)`}
+                      className={`w-full max-w-[28px] rounded-t-lg transition-all duration-300 ${
+                        day.earnings > 0
+                          ? 'bg-gradient-to-t from-[var(--accent)] to-emerald-400'
+                          : 'bg-[var(--surface-2)] border border-[var(--border)]'
+                      }`}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                    <span className="text-[10px] font-semibold text-[var(--text-secondary)] uppercase">
+                      {label.slice(0, 2)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
 
       {rides.length === 0 ? (
         <div className="text-center py-16 bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl">

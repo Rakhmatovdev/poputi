@@ -8,9 +8,10 @@ import { useToast } from './useToast';
 interface SosButtonProps {
   rideId?: string;
   rideInfo?: { startAddress?: string; endAddress?: string; driverName?: string };
+  inline?: boolean;
 }
 
-export const SosButton: React.FC<SosButtonProps> = ({ rideId, rideInfo }) => {
+export const SosButton: React.FC<SosButtonProps> = ({ rideId, rideInfo, inline = false }) => {
   const [isOpen, setIsOpen] = useState(false);
   const { showToast } = useToast();
   const { lat, lng } = useGeolocation(undefined, isOpen);
@@ -36,15 +37,20 @@ export const SosButton: React.FC<SosButtonProps> = ({ rideId, rideInfo }) => {
 
   return (
     <>
-      {/* Floating SOS Trigger Button */}
+      {/* SOS Trigger Button */}
       <motion.button
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
+        whileHover={{ scale: 1.04 }}
+        whileTap={{ scale: 0.94 }}
         onClick={() => setIsOpen(true)}
         type="button"
-        className="fixed bottom-36 right-4 z-40 min-h-12 px-3 py-2 rounded-full bg-rose-600 text-white font-bold text-xs shadow-lg shadow-rose-600/40 flex items-center gap-1.5 border border-white/20 animate-pulse"
+        title="Favqulodda yordam (SOS)"
+        className={
+          inline
+            ? 'h-9 px-2.5 rounded-xl bg-rose-500/12 border border-rose-500/30 text-rose-500 hover:bg-rose-500/20 font-extrabold text-[11px] flex items-center gap-1 transition-colors shrink-0'
+            : 'journey-sos'
+        }
       >
-        <ShieldAlert size={16} />
+        <ShieldAlert size={15} />
         <span>SOS</span>
       </motion.button>
 

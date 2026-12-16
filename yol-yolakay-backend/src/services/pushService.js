@@ -12,7 +12,7 @@ const expiredErrors = new Set([
   'messaging/invalid-registration-token',
 ]);
 
-async function sendPush({ recipient, type, title, data }) {
+async function sendPush({ _id, recipient, type, title, data }) {
   if (!process.env.FCM_PROJECT_ID || !pushTypes.has(type) || !data?.rideId) return;
   const active = await User.exists({ _id: recipient, isActive: true });
   if (!active) return;
@@ -28,7 +28,12 @@ async function sendPush({ recipient, type, title, data }) {
       await messaging.send({
         token,
         notification: { title },
-        data: { type, rideId: String(data.rideId) },
+        data: {
+          type,
+          rideId: String(data.rideId),
+          notificationId: String(_id),
+          recipient: String(recipient),
+        },
       });
     } catch (err) {
       if (expiredErrors.has(err.code)) {

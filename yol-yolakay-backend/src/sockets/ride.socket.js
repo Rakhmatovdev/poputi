@@ -2,7 +2,8 @@
 
 const Ride = require('../models/Ride');
 const Offer = require('../models/Offer');
-const { changeRideStatus } = require('../services/rideLifecycle');
+const { OPEN, changeRideStatus } = require('../services/rideLifecycle');
+const { toRidePreview } = require('../services/ridePreview');
 const logger = require('../utils/logger');
 
 /**
@@ -52,12 +53,8 @@ function registerRideHandlers(socket, io) {
     try {
       if (!rideId) return;
 
-      const ride = await Ride.findById(rideId).populate(
-        'passenger',
-        'firstName lastName phoneNumber'
-      );
-
-      if (!ride || ride.passenger?._id.toString() !== userId || !['pending', 'offered'].includes(ride.status)) {
+      const ride = await Ride.findById(rideId);
+      if (!ride || String(ride.passenger) !== userId || !OPEN.includes(ride.status)) {
         socket.emit('error', { message: 'Invalid ride or unauthorized' });
         return;
       }
@@ -66,7 +63,7 @@ function registerRideHandlers(socket, io) {
       socket.join(`ride_${rideId}`);
 
       // Broadcast to all online drivers
-      io.to('drivers_online').emit('ride:new', { ride });
+      io.to('drivers_online').emit('ride:new', { ride: toRidePreview(ride) });
       logger.info(`Ride ${rideId} broadcast to drivers by user ${userId}`);
     } catch (error) {
       logger.error('ride:create socket error:', error.message);

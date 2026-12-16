@@ -48,9 +48,6 @@ const LoginPage: React.FC = () => {
           <h1>{t('auth.hero.title')}</h1>
           <p>{t('auth.hero.copy')}</p>
         </div>
-        <div className="auth-itinerary">
-          <span>Toshkent</span><i aria-hidden="true" /><span>Samarqand</span>
-        </div>
       </section>
 
       <main className="auth-panel-wrap">
@@ -58,6 +55,7 @@ const LoginPage: React.FC = () => {
           <header>
             <div>
               <h2>{t('auth.login.title')}</h2>
+              <p>{t('journey.loginHelp')}</p>
             </div>
             <LanguageSwitcher compact />
           </header>
@@ -70,19 +68,20 @@ const LoginPage: React.FC = () => {
                 <input
                   type="tel"
                   inputMode="numeric"
-                  maxLength={9}
                   placeholder="90 123 45 67"
                   autoComplete="tel-national"
                   aria-invalid={Boolean(errors.phoneNumber)}
                   aria-describedby={errors.phoneNumber ? 'phone-error' : undefined}
                   disabled={sendOtpMutation.isPending}
-                  {...register('phoneNumber')}
+                  {...register('phoneNumber', {
+                    setValueAs: (value: string) => value.replace(/\D/g, '').replace(/^998(?=\d{9}$)/, ''),
+                  })}
                 />
               </div>
             </label>
             {errors.phoneNumber && <p id="phone-error" role="alert" className="auth-error">{t('auth.login.invalid')}</p>}
 
-            <Button type="submit" fullWidth loading={sendOtpMutation.isPending} rightIcon={<ArrowRight size={16} />}>
+            <Button type="submit" className="journey-primary" fullWidth loading={sendOtpMutation.isPending} rightIcon={<ArrowRight size={16} />}>
               {t('auth.login.sendOtp') || 'SMS kod olish'}
             </Button>
           </form>

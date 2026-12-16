@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Send, X, MessageSquare, CheckCheck, User as UserIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useSocket } from '../../context/SocketContext';
 import { useAuthStore } from '../../store/authStore';
 import { triggerHaptic } from '../../hooks/useHaptic';
@@ -13,39 +14,65 @@ interface ChatModalProps {
   recipientUser?: Partial<User>;
 }
 
+function mergeMessages(current: Message[], incoming: Message[]) {
+  const byId = new Map(current.map((message) => [message._id, message]));
+  for (const message of incoming) {
+    const previous = byId.get(message._id);
+    byId.set(message._id, previous?.isRead && !message.isRead ? { ...message, isRead: true } : message);
+  }
+  return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a._id.localeCompare(b._id));
+}
+
+function getReceiverId({ receiver }: Message) {
+  return typeof receiver === 'string' ? receiver : receiver?._id;
+}
+
 export const ChatModal: React.FC<ChatModalProps> = ({
   isOpen,
   onClose,
   rideId,
   recipientUser,
 }) => {
+  const { t } = useTranslation();
   const { socket, isConnected } = useSocket();
-  const currentUser = useAuthStore((s) => s.user);
+  const currentUserId = useAuthStore((s) => s.user?._id);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputMessage, setInputMessage] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [isChatReady, setIsChatReady] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
-  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const outgoingTypingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    if (!isOpen || !socket || !rideId) return;
+    if (!isOpen || !socket || !rideId || !currentUserId) return;
+    let joined = false;
+    let incomingTypingTimer: ReturnType<typeof setTimeout> | undefined;
 
-    // Join ride socket room
-    socket.emit('ride:join', { rideId });
-    socket.emit('messages:get', { rideId, page: 1, limit: 50 });
+    const resetConnection = () => {
+      joined = false;
+      setIsChatReady(false);
+      setIsTyping(false);
+      clearTimeout(incomingTypingTimer);
+      clearTimeout(outgoingTypingTimer.current);
+    };
+    const joinRide = () => {
+      resetConnection();
+      socket.emit('ride:join', { rideId });
+    };
+    const handleJoined = (data: { rideId: string }) => {
+      if (data.rideId !== rideId || joined) return;
+      joined = true;
+      setIsChatReady(true);
+      socket.emit('messages:get', { rideId, page: 1, limit: 50 });
+    };
 
     const handleMessagesList = (data: { messages: Message[]; rideId: string }) => {
       if (data.rideId === rideId) {
-        setMessages(data.messages || []);
-        scrollToBottom();
+        setMessages((previous) => mergeMessages(previous, data.messages));
 
         // Mark unread messages as read
-        const unreadIds = (data.messages || [])
-          .filter((m) => !m.isRead && m.receiver?._id === currentUser?._id)
+        const unreadIds = data.messages
+          .filter((m) => !m.isRead && getReceiverId(m) === currentUserId)
           .map((m) => m._id);
 
         if (unreadIds.length > 0) {
@@ -56,46 +83,62 @@ export const ChatModal: React.FC<ChatModalProps> = ({
 
     const handleNewMessage = (data: { message: Message; rideId: string }) => {
       if (data.rideId === rideId) {
-        setMessages((prev) => {
-          if (prev.some((m) => m._id === data.message._id)) return prev;
-          return [...prev, data.message];
-        });
-        scrollToBottom();
+        setMessages((previous) => mergeMessages(previous, [data.message]));
 
-        if (data.message.receiver?._id === currentUser?._id) {
+        if (getReceiverId(data.message) === currentUserId) {
           socket.emit('message:read', { rideId, messageIds: [data.message._id] });
         }
       }
     };
 
-    const handleTypingUpdate = (data: { userId: string; isTyping: boolean }) => {
-      if (data.userId !== currentUser?._id) {
+    const handleReadAck = (data: { messageIds: string[]; rideId: string }) => {
+      if (data.rideId !== rideId) return;
+      const read = new Set(data.messageIds);
+      setMessages((previous) => previous.map((message) => (
+        !message.isRead && read.has(message._id) ? { ...message, isRead: true } : message
+      )));
+    };
+
+    const handleTypingUpdate = (data: { userId: string; rideId: string; isTyping: boolean }) => {
+      if (data.rideId === rideId && data.userId !== currentUserId) {
+        clearTimeout(incomingTypingTimer);
         setIsTyping(data.isTyping);
         if (data.isTyping) {
-          if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-          typingTimeoutRef.current = setTimeout(() => setIsTyping(false), 3000);
+          incomingTypingTimer = setTimeout(() => setIsTyping(false), 3000);
         }
       }
     };
 
+    socket.on('connect', joinRide);
+    socket.on('disconnect', resetConnection);
+    socket.on('ride:joined', handleJoined);
     socket.on('messages:list', handleMessagesList);
     socket.on('message:new', handleNewMessage);
+    socket.on('message:read:ack', handleReadAck);
     socket.on('typing:update', handleTypingUpdate);
+    if (socket.connected) joinRide();
+    else resetConnection();
 
     return () => {
+      socket.off('connect', joinRide);
+      socket.off('disconnect', resetConnection);
+      socket.off('ride:joined', handleJoined);
       socket.off('messages:list', handleMessagesList);
       socket.off('message:new', handleNewMessage);
+      socket.off('message:read:ack', handleReadAck);
       socket.off('typing:update', handleTypingUpdate);
+      clearTimeout(incomingTypingTimer);
+      clearTimeout(outgoingTypingTimer.current);
     };
-  }, [isOpen, socket, rideId, currentUser?._id]);
+  }, [isOpen, socket, rideId, currentUserId]);
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length]);
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputMessage.trim() || !socket || !rideId) return;
+    if (!inputMessage.trim() || !socket?.connected || !isChatReady || !rideId) return;
 
     const receiverId = recipientUser?._id;
     if (!receiverId) return;
@@ -106,6 +149,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
       receiverId,
     });
 
+    clearTimeout(outgoingTypingTimer.current);
     socket.emit('typing:stop', { rideId });
     setInputMessage('');
   };
@@ -150,8 +194,8 @@ export const ChatModal: React.FC<ChatModalProps> = ({
 
               <div>
                 <h3 className="font-bold text-sm text-[var(--text-primary)]">{recipientName}</h3>
-                <p className="text-[11px] text-[var(--text-secondary)]">
-                  {isConnected ? 'Onlayn suhbat' : 'Ulanmoqda...'}
+                <p role="status" className="text-[11px] text-[var(--text-secondary)]">
+                  {t(isConnected && isChatReady ? 'chat.connected' : 'chat.connecting')}
                 </p>
               </div>
             </div>
@@ -159,6 +203,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label={t('common.cancel')}
               className="p-2 rounded-xl text-[var(--text-secondary)] hover:bg-[var(--border)] transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
             >
               <X size={20} />
@@ -175,7 +220,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
               </div>
             ) : (
               messages.map((msg) => {
-                const isMe = msg.sender?._id === currentUser?._id;
+                const isMe = msg.sender?._id === currentUserId;
                 return (
                   <div
                     key={msg._id}
@@ -203,6 +248,8 @@ export const ChatModal: React.FC<ChatModalProps> = ({
                         {isMe && (
                           <CheckCheck
                             size={13}
+                            role="img"
+                            aria-label={t(msg.isRead ? 'chat.read' : 'chat.sent')}
                             className={msg.isRead ? 'text-emerald-300' : 'opacity-60'}
                           />
                         )}
@@ -241,7 +288,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
                 type="button"
                 onClick={() => {
                   triggerHaptic(15);
-                  if (socket && recipientUser?._id && isConnected) {
+                  if (socket?.connected && recipientUser?._id && isChatReady) {
                     socket.emit('message:send', { rideId, text, receiverId: recipientUser._id });
                   } else {
                     setInputMessage(text);
@@ -262,22 +309,25 @@ export const ChatModal: React.FC<ChatModalProps> = ({
             <input
               type="text"
               value={inputMessage}
+              maxLength={2000}
               onChange={(e) => {
                 setInputMessage(e.target.value);
-                if (socket && isConnected) {
+                if (socket?.connected && isChatReady) {
                   socket.emit('typing:start', { rideId });
-                  if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-                  typingTimeoutRef.current = setTimeout(() => {
-                    socket.emit('typing:stop', { rideId });
+                  clearTimeout(outgoingTypingTimer.current);
+                  outgoingTypingTimer.current = setTimeout(() => {
+                    if (socket.connected) socket.emit('typing:stop', { rideId });
                   }, 2000);
                 }
               }}
-              placeholder="Xabar yozing..."
-              className="flex-1 input-base text-sm py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] focus:outline-none focus:border-[var(--accent)]"
+              aria-label={t('chat.placeholder')}
+              placeholder={t('chat.placeholder')}
+              className="min-w-0 flex-1 input-base text-sm py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] focus:outline-none focus:border-[var(--accent)]"
             />
             <button
               type="submit"
-              disabled={!inputMessage.trim() || !isConnected}
+              aria-label={t('chat.send')}
+              disabled={!inputMessage.trim() || !isConnected || !isChatReady}
               className="p-3 rounded-xl bg-[var(--accent)] text-[var(--text-primary)] hover:opacity-90 transition-opacity disabled:opacity-50 min-h-[48px] min-w-[48px] flex items-center justify-center shrink-0"
             >
               <Send size={18} />

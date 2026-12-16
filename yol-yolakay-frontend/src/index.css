@@ -2136,32 +2136,22 @@ body {
 }
 
 .trip-panel {
-  top: 104px !important;
-  left: 24px !important;
-  width: 390px !important;
-  max-height: calc(100dvh - 144px) !important;
-  padding: 0 !important;
+  top: 80px !important;
+  left: 20px !important;
+  width: 400px !important;
+  max-height: calc(100dvh - 104px) !important;
+  padding: 18px !important;
   border-radius: 24px !important;
-  overflow: auto !important;
-  background: rgba(9, 14, 26, 0.94) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-}
-
-.trip-panel-header,
-.trip-pick-mode,
-.trip-points,
-.trip-map-hint,
-.trip-tariffs,
-.trip-comment,
-.trip-toggle-row,
-.trip-details-grid,
-.trip-submit {
-  margin-left: 16px !important;
-  margin-right: 16px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  background: color-mix(in srgb, var(--surface-1) 96%, transparent) !important;
+  border: 1px solid var(--border) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
 }
 
 .trip-panel-header {
-  margin-top: 16px;
+  margin-top: 0;
   margin-bottom: 14px !important;
 }
 
@@ -2328,10 +2318,12 @@ body {
 }
 
 .trip-submit {
-  margin-bottom: 16px !important;
-  background: linear-gradient(135deg, #ffe100, #ffb800) !important;
-  color: #111827 !important;
-  box-shadow: 0 16px 36px rgba(255, 216, 0, 0.22) !important;
+  width: 100% !important;
+  margin-bottom: 4px !important;
+  border-radius: 16px !important;
+  background: linear-gradient(135deg, #ff6b1a, #ff8533) !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 24px rgba(255, 107, 26, 0.28) !important;
 }
 
 .user-home-shell .leaflet-control-zoom {
@@ -2392,9 +2384,10 @@ body {
     top: auto !important;
     left: 10px !important;
     right: 10px !important;
-    bottom: 92px !important;
+    bottom: 84px !important;
     width: auto !important;
-    max-height: 58dvh !important;
+    max-height: 62dvh !important;
+    padding: 14px !important;
     border-radius: 22px !important;
   }
 
@@ -2827,21 +2820,15 @@ body {
 }
 
 .card {
-  border-radius: 8px !important;
-  box-shadow: 0 8px 24px var(--shadow) !important;
+  border-radius: 18px;
+  box-shadow: 0 6px 24px var(--shadow);
 }
-
-.card:hover {
-  transform: none !important;
-}
-
-
 
 .input-base {
-  min-height: 42px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px !important;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
   background: var(--surface-2);
   color: var(--text-primary);
   font-size: 14px;
@@ -2850,13 +2837,7 @@ body {
 
 .input-base:focus {
   border-color: #ff6b1a;
-  box-shadow: 0 0 0 3px rgba(255, 107, 26, 0.12);
-}
-
-.animate-bounce-subtle,
-.animate-pulse-dot,
-.auth-float {
-  animation: none !important;
+  box-shadow: 0 0 0 3px rgba(255, 107, 26, 0.14);
 }
 
 /* Shared role shells */
@@ -3542,35 +3523,38 @@ body {
 }
 
 .trip-panel {
-  border-radius: 8px !important;
+  border-radius: 24px !important;
   border-color: var(--border) !important;
   background: color-mix(in srgb, var(--surface-1) 96%, transparent) !important;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28) !important;
+  box-shadow: 0 18px 50px var(--shadow) !important;
 }
 
 .trip-pick-mode,
 .trip-points,
-.trip-point,
 .trip-comment,
 .trip-toggle-row,
 .trip-passenger-control > div {
-  border-radius: 6px !important;
+  border-radius: 14px !important;
+}
+
+.trip-point {
+  border-radius: 12px !important;
 }
 
 .trip-submit {
-  border-radius: 6px !important;
-  background: #ff6b1a !important;
+  border-radius: 16px !important;
+  background: linear-gradient(135deg, #ff6b1a, #ff8533) !important;
   color: #fff !important;
-  box-shadow: 0 10px 24px rgba(255, 107, 26, 0.2) !important;
+  box-shadow: 0 10px 24px rgba(255, 107, 26, 0.28) !important;
 }
 
 .theme-trigger,
 .language-trigger,
 .user-top-actions > .relative > button,
 .role-top-actions > .relative > button {
-  min-height: 34px !important;
+  min-height: 36px !important;
   border: 1px solid var(--border) !important;
-  border-radius: 5px !important;
+  border-radius: 10px !important;
   background: var(--surface-2) !important;
   color: var(--text-primary) !important;
   box-shadow: none !important;
@@ -3578,8 +3562,8 @@ body {
 
 .theme-trigger-icon,
 .language-trigger-icon {
-  border-radius: 4px !important;
-  background: rgba(255, 107, 26, 0.1) !important;
+  border-radius: 8px !important;
+  background: rgba(255, 107, 26, 0.12) !important;
   color: #ff6b1a !important;
 }
 
@@ -3662,8 +3646,9 @@ body {
   }
 
   .driver-status {
-    padding: 0 7px;
-    font-size: 0;
+    padding: 0 10px;
+    font-size: 10px;
+    min-height: 36px;
   }
 
   .role-bottom-nav {
@@ -3788,28 +3773,18 @@ body {
 
 .theme-menu,
 .language-menu {
-  border-radius: 6px !important;
+  border-radius: 14px !important;
   border-color: var(--border) !important;
   background: var(--surface-1) !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28) !important;
-  backdrop-filter: none !important;
+  box-shadow: 0 16px 40px var(--shadow) !important;
 }
 
 .theme-menu button,
 .theme-menu-list button,
 .language-option {
-  border-radius: 4px !important;
+  border-radius: 10px !important;
 }
 
 .route-showcase-card {
-  border-radius: 8px !important;
-}
-
-.shadow-card,
-.shadow-sm,
-.shadow-md,
-.shadow-lg,
-.shadow-xl,
-.shadow-2xl {
-  box-shadow: 0 8px 24px var(--shadow) !important;
+  border-radius: 16px !important;
 }

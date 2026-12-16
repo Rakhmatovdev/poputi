@@ -80,13 +80,21 @@ export interface Ride {
   updatedAt: string;
 }
 
+export type RidePreview = Pick<Ride,
+  '_id' | 'originCity' | 'destinationCity' | 'proposedPrice' | 'dropoffType' |
+  'passengerCount' | 'amenities' | 'status' | 'createdAt' | 'updatedAt'
+> & {
+  startPoint: Pick<Location, 'address'>;
+  endPoint: Pick<Location, 'address'>;
+};
+
 // ===== OFFER =====
 export type OfferStatus = 'pending' | 'accepted' | 'rejected';
 
 export interface Offer {
   _id: string;
   ride: string;
-  driver: User;
+  driver: Pick<User, '_id' | 'firstName' | 'lastName' | 'avatar' | 'isOnline'> & Partial<Pick<User, 'phoneNumber'>>;
   driverProfile?: DriverProfile;
   offeredPrice: number;
   availableSeats: number;
@@ -147,7 +155,7 @@ export interface Message {
   _id: string;
   ride: string;
   sender: User;
-  receiver: User;
+  receiver: User | string | null;
   text: string;
   isRead: boolean;
   createdAt: string;

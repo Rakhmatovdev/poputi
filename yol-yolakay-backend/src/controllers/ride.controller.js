@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const Joi = require('joi');
 const Ride = require('../models/Ride');
 const Offer = require('../models/Offer');
@@ -8,7 +9,8 @@ const { success, error, paginated } = require('../utils/apiResponse');
 const logger = require('../utils/logger');
 const { writeAuditLog } = require('../utils/auditLog');
 
-const { ACTIVE: ACTIVE_STATUSES, changeRideStatus } = require('../services/rideLifecycle');
+const { ACTIVE: ACTIVE_STATUSES, OPEN, changeRideStatus } = require('../services/rideLifecycle');
+const { legacyCityFilter, toRidePreview } = require('../services/ridePreview');
 const DEFAULT_PRICES = {
   city_center: 55000,
   exact_address: 65000,
@@ -44,6 +46,13 @@ const createRideSchema = Joi.object({
     femaleOnly: Joi.boolean(),
     nonSmoking: Joi.boolean(),
   }).default({}),
+  rideType: Joi.string().valid('passenger', 'parcel').default('passenger'),
+  scheduledAt: Joi.date().iso().allow(null, ''),
+  parcelDetails: Joi.object({
+    weightKg: Joi.number().min(0.1).max(100).allow(null, ''),
+    description: Joi.string().trim().max(200).allow(null, ''),
+    receiverPhone: Joi.string().trim().max(30).allow(null, ''),
+  }).optional(),
 });
 
 /**
@@ -71,6 +80,9 @@ async function createRide(req, res, next) {
       notes,
       dropoffType,
       amenities,
+      rideType,
+      scheduledAt,
+      parcelDetails,
     } = value;
 
     const normalizedPrice = proposedPrice === undefined || proposedPrice === null || proposedPrice === ''
@@ -107,9 +119,13 @@ async function createRide(req, res, next) {
       destinationCity: destinationCity ? String(destinationCity).trim() : undefined,
       proposedPrice: normalizedPrice,
       dropoffType,
-      passengerCount,
+      passengerCount: rideType === 'parcel' ? 1 : passengerCount,
       notes,
       amenities,
+      rideType,
+      scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+      parcelDetails: rideType === 'parcel' ? parcelDetails : undefined,
+      shareToken: crypto.randomBytes(8).toString('hex'),
       status: 'pending',
     });
 
@@ -118,7 +134,7 @@ async function createRide(req, res, next) {
     // Emit to drivers via socket
     const io = req.app.get('io');
     if (io) {
-      io.to('drivers_online').emit('ride:new', { ride });
+      io.to('drivers_online').emit('ride:new', { ride: toRidePreview(ride) });
     }
 
     logger.info(`Ride created: ${ride._id} by user ${req.user._id}`);
@@ -204,18 +220,18 @@ async function getActiveRides(req, res, next) {
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit) || 20));
     const skip = (page - 1) * limit;
 
-    const query = { status: { $in: ['pending', 'offered'] } };
+    const query = { status: { $in: OPEN } };
+    const showFullDetails = ['admin', 'moderator'].includes(req.user.role);
+    const listing = Ride.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit);
+    if (showFullDetails) listing.populate('passenger', 'firstName lastName phoneNumber avatar');
 
     const [rides, total] = await Promise.all([
-      Ride.find(query)
-        .populate('passenger', 'firstName lastName phoneNumber avatar')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
+      listing,
       Ride.countDocuments(query),
     ]);
 
-    return paginated(res, rides, total, page, limit, 'Active rides retrieved');
+    const visibleRides = showFullDetails ? rides : rides.map(toRidePreview);
+    return paginated(res, visibleRides, total, page, limit, 'Active rides retrieved');
   } catch (err) {
     next(err);
   }
@@ -237,18 +253,16 @@ async function getRideById(req, res, next) {
       return error(res, 'Ride not found', 404);
     }
 
-    // Allow access only to participant or admin
     const isParticipant = [ride.passenger?._id, ride.acceptedOffer?.driver?._id]
       .some((id) => String(id) === String(req.user._id));
     const isAdmin = ['admin', 'moderator'].includes(req.user.role);
-    const isDriverViewingOpenRide =
-      req.user.role === 'driver' && ['pending', 'offered'].includes(ride.status);
-
-    if (!isParticipant && !isAdmin && !isDriverViewingOpenRide) {
-      return error(res, 'Access denied', 403);
+    if (isParticipant || isAdmin) {
+      return success(res, { ride }, 'Ride retrieved successfully');
     }
-
-    return success(res, { ride }, 'Ride retrieved successfully');
+    if (req.user.role === 'driver' && OPEN.includes(ride.status)) {
+      return success(res, { ride: toRidePreview(ride) }, 'Ride retrieved successfully');
+    }
+    return error(res, 'Access denied', 403);
   } catch (err) {
     next(err);
   }
@@ -315,8 +329,10 @@ async function searchRides(req, res, next) {
 
     const query = {};
 
-    if (q) {
-      query.$text = { $search: q };
+    const term = typeof q === 'string' ? q.trim().slice(0, 160) : '';
+    const isDriver = req.user.role === 'driver';
+    if (term && !isDriver) {
+      query.$text = { $search: term };
     }
 
     if (status) {
@@ -339,16 +355,25 @@ async function searchRides(req, res, next) {
       query.dropoffType = dropoffType;
     }
 
-    // Passengers can only search their own rides; drivers browse all rides
-    // (filtered by status, e.g. 'pending') to find requests to offer on.
+    let assignedOfferIds;
     if (!['admin', 'moderator', 'driver'].includes(req.user.role)) {
       query.passenger = req.user._id;
-    } else if (req.user.role === 'driver') {
+    } else if (isDriver) {
       const assignments = await Offer.find({ driver: req.user._id, status: 'accepted' }).distinct('_id');
-      query.$or = [
-        { status: { $in: ['pending', 'offered'] } },
-        { acceptedOffer: { $in: assignments } },
-      ];
+      assignedOfferIds = new Set(assignments.map(String));
+      const openRides = { status: { $in: OPEN } };
+      const participantRides = { $or: [{ passenger: req.user._id }, { acceptedOffer: { $in: assignments } }] };
+      query.$or = [openRides, participantRides];
+      if (term) {
+        const match = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        openRides.$or = [{ originCity: match }, { destinationCity: match }];
+        const legacyOrigin = legacyCityFilter('originCity', 'startPoint.address', term);
+        const legacyDestination = legacyCityFilter('destinationCity', 'endPoint.address', term);
+        if (legacyOrigin) openRides.$or.push(legacyOrigin, legacyDestination);
+        query.$or[1] = {
+          $and: [participantRides, { $or: [{ 'startPoint.address': match }, { 'endPoint.address': match }] }],
+        };
+      }
     }
 
     const [rides, total] = await Promise.all([
@@ -360,7 +385,12 @@ async function searchRides(req, res, next) {
       Ride.countDocuments(query),
     ]);
 
-    return paginated(res, rides, total, page, limit, 'Rides search results');
+    const visibleRides = isDriver ? rides.map((ride) => {
+      const isParticipant = String(ride.passenger?._id) === String(req.user._id) ||
+        assignedOfferIds.has(String(ride.acceptedOffer));
+      return isParticipant ? ride : toRidePreview(ride);
+    }) : rides;
+    return paginated(res, visibleRides, total, page, limit, 'Rides search results');
   } catch (err) {
     next(err);
   }
@@ -430,6 +460,17 @@ async function reviewRide(req, res, next) {
   }
 }
 
+async function startRide(req, res, next) {
+  try {
+    const { ride } = await changeRideStatus({
+      rideId: req.params.id, status: 'in_progress', actor: req.user, io: req.app.get('io'),
+    });
+    return success(res, { status: ride.status }, 'Ride started successfully');
+  } catch (err) {
+    next(err);
+  }
+}
+
 /**
  * PATCH /api/rides/:id/complete
  * Driver marks a ride as completed
@@ -492,6 +533,49 @@ async function getRideStatus(req, res, next) {
   }
 }
 
+/**
+ * GET /api/rides/public/track/:token
+ * Public read-only live trip tracking for family/friends (no auth required)
+ */
+async function getPublicTrackByToken(req, res, next) {
+  try {
+    const ride = await Ride.findOne({ shareToken: req.params.token })
+      .populate({
+        path: 'acceptedOffer',
+        select: 'carInfo offeredPrice driver',
+        populate: { path: 'driver', select: 'firstName lastName currentLocation isOnline' },
+      })
+      .lean();
+
+    if (!ride) {
+      return error(res, 'Safar havolasi topilmadi', 404);
+    }
+
+    return success(res, {
+      track: {
+        status: ride.status,
+        rideType: ride.rideType || 'passenger',
+        scheduledAt: ride.scheduledAt || null,
+        originCity: ride.originCity,
+        destinationCity: ride.destinationCity,
+        startPoint: ride.startPoint,
+        endPoint: ride.endPoint,
+        updatedAt: ride.updatedAt,
+        driver: ride.acceptedOffer?.driver
+          ? {
+              firstName: ride.acceptedOffer.driver.firstName,
+              isOnline: ride.acceptedOffer.driver.isOnline,
+              currentLocation: ride.acceptedOffer.driver.currentLocation || null,
+            }
+          : null,
+        carInfo: ride.acceptedOffer?.carInfo || null,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createRide,
   getActiveRide,
@@ -503,5 +587,7 @@ module.exports = {
   searchRides,
   reviewRide,
   completeRide,
+  startRide,
   getRideStatus,
+  getPublicTrackByToken,
 };

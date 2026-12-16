@@ -1,181 +1,460 @@
-import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Navigation, MapPin, Search as SearchIcon, Filter, RefreshCw } from 'lucide-react';
+import {
+  BadgeCheck,
+  Calendar,
+  Car,
+  ChevronDown,
+  Clock,
+  Search,
+  SlidersHorizontal,
+  Star,
+  Users,
+} from 'lucide-react';
 import { rideApi } from '../../api/rideApi';
+import { driverTripApi, type PublicDriverTrip } from '../../api/driverTripApi';
+import { rideKeys } from '../../api/rideQueries';
 import { UZBEKISTAN_CITIES } from '../../constants/cities';
-import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
-import Loader from '../../components/common/Loader';
-import Badge from '../../components/common/Badge';
+import SkeletonCard from '../../components/common/SkeletonCard';
+import RouteLegs from '../../components/ride/RouteLegs';
+import { useToast } from '../../components/common/useToast';
+import { triggerHaptic } from '../../hooks/useHaptic';
+import type { Ride } from '../../types';
 
-const SearchPage: React.FC = () => {
-  const { t } = useTranslation();
-  const [address, setAddress] = useState('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [minPrice, setMinPrice] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
-  const [selectedCity, setSelectedCity] = useState('');
+const emptyFilters = { address: '', fromDate: '', toDate: '', minPrice: '', maxPrice: '' };
+type Filters = typeof emptyFilters;
 
-  const { data: searchResults, isLoading, refetch } = useQuery({
-    queryKey: ['searchRides', address, selectedCity, fromDate, toDate, minPrice, maxPrice],
+const getErrorMessage = (err: unknown, fallback: string) =>
+  (err as any)?.response?.data?.message || fallback;
+
+export default function SearchPage() {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  const [activeTab, setActiveTab] = useState<'trips' | 'rides'>('trips');
+
+  // Public Driver Trips filters (BlaBlaCar mode)
+  const [originCity, setOriginCity] = useState('');
+  const [destinationCity, setDestinationCity] = useState('');
+  const [tripDate, setTripDate] = useState('');
+  const [seatsNeeded, setSeatsNeeded] = useState(1);
+
+  const publicTripsQuery = useQuery({
+    queryKey: ['publicDriverTrips', originCity, destinationCity, tripDate, seatsNeeded],
     queryFn: () =>
-      rideApi.searchRides({
-        fromAddress: selectedCity || address,
-        dateFrom: fromDate || undefined,
-        dateTo: toDate || undefined,
-        minPrice: minPrice ? Number(minPrice) : undefined,
-        maxPrice: maxPrice ? Number(maxPrice) : undefined,
+      driverTripApi.searchPublic({
+        originCity: originCity || undefined,
+        destinationCity: destinationCity || undefined,
+        date: tripDate || undefined,
+        minSeats: seatsNeeded,
       }),
-    enabled: false,
+    enabled: activeTab === 'trips',
   });
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    refetch();
-  };
+  const bookTripMutation = useMutation({
+    mutationFn: ({ tripId, seats }: { tripId: string; seats: number }) =>
+      driverTripApi.bookTrip(tripId, { seats }),
+    onSuccess: (data) => {
+      triggerHaptic([20, 40]);
+      queryClient.invalidateQueries({ queryKey: ['publicDriverTrips'] });
+      queryClient.invalidateQueries({ queryKey: rideKeys.active });
+      showToast('Joy muvaffaqiyatli band qilindi!', 'success');
+      if (data.ride?._id) {
+        navigate(`/offers/${data.ride._id}`);
+      }
+    },
+    onError: (err: unknown) => showToast(getErrorMessage(err, 'Joy band qilinmadi'), 'error'),
+  });
 
-  const handleReset = () => {
-    setAddress('');
-    setFromDate('');
-    setToDate('');
-    setMinPrice('');
-    setMaxPrice('');
-    setSelectedCity('');
-  };
+  // Personal rides search (existing tab)
+  const [filters, setFilters] = useState(emptyFilters);
+  const [submitted, setSubmitted] = useState<Filters | null>(null);
+  const results = useQuery({
+    queryKey: ['searchRides', submitted],
+    enabled: activeTab === 'rides' && submitted !== null,
+    queryFn: () =>
+      rideApi.searchRides({
+        fromAddress: submitted?.address || undefined,
+        dateFrom: submitted?.fromDate || undefined,
+        dateTo: submitted?.toDate || undefined,
+        minPrice: submitted?.minPrice ? Number(submitted.minPrice) : undefined,
+        maxPrice: submitted?.maxPrice ? Number(submitted.maxPrice) : undefined,
+      }),
+  });
 
-  const rides = (searchResults as any)?.data || [];
+  function update(field: keyof Filters, value: string) {
+    setFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function searchRides(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const next = { ...filters, address: filters.address.trim() };
+    if (
+      submitted &&
+      Object.keys(next).every((field) => next[field as keyof Filters] === submitted[field as keyof Filters])
+    ) {
+      void results.refetch();
+    } else {
+      setSubmitted(next);
+    }
+  }
+
+  function clear() {
+    setFilters(emptyFilters);
+    setSubmitted(null);
+  }
+
+  const publicTrips: PublicDriverTrip[] = publicTripsQuery.data ?? [];
+  const rides: Ride[] = results.data?.data ?? [];
+  const reversedFare =
+    filters.minPrice !== '' && filters.maxPrice !== '' && Number(filters.minPrice) > Number(filters.maxPrice);
 
   return (
-    <div className="max-w-md mx-auto px-4 py-6 space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="font-display font-bold text-2xl text-[var(--text-primary)]">
-          {t('admin.search.title')}
-        </h2>
-        {(address || selectedCity || fromDate || minPrice) && (
-          <button
-            type="button"
-            onClick={handleReset}
-            className="text-xs text-[var(--accent)] font-semibold flex items-center gap-1 hover:underline"
-          >
-            <RefreshCw size={13} />
-            <span>Tozalash</span>
-          </button>
-        )}
+    <section className="journey-workspace" aria-labelledby="ride-search-title">
+      <header className="journey-heading">
+        <h1 id="ride-search-title">{t('journey.searchTitle')}</h1>
+        <p>Haydovchilarning tayyor shaharlararo reyslarini toping yoki safarlaringizni qidiring.</p>
+      </header>
+
+      {/* Mode Switcher Tabs */}
+      <div className="flex gap-2 p-1.5 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] max-w-md">
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(10);
+            setActiveTab('trips');
+          }}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'trips'
+              ? 'bg-[var(--accent)] text-white shadow-sm'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          🚘 Tayyor reyslar
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(10);
+            setActiveTab('rides');
+          }}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${
+            activeTab === 'rides'
+              ? 'bg-[var(--accent)] text-white shadow-sm'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          📋 Mening safarlarim
+        </button>
       </div>
 
-      {/* City Chips */}
-      <div className="space-y-2">
-        <p className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wide">Mashhur Shaharlar</p>
-        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-          {UZBEKISTAN_CITIES.slice(0, 10).map((city) => (
-            <button
-              key={city}
-              type="button"
-              onClick={() => {
-                const next = city === selectedCity ? '' : city;
-                setSelectedCity(next);
-                setAddress(next);
-              }}
-              className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                selectedCity === city
-                  ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                  : 'bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--accent)]/30'
-              }`}
-            >
-              {city}
-            </button>
-          ))}
+      {activeTab === 'trips' ? (
+        <div className="journey-trip-grid">
+          {/* Public Trips Filter Card */}
+          <div className="journey-card driver-filter-card space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="planner-field">
+                <span>Qaysi shahardan</span>
+                <select value={originCity} onChange={(e) => setOriginCity(e.target.value)}>
+                  <option value="">Barcha shaharlar</option>
+                  {UZBEKISTAN_CITIES.map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="planner-field">
+                <span>Qaysi shaharga</span>
+                <select value={destinationCity} onChange={(e) => setDestinationCity(e.target.value)}>
+                  <option value="">Barcha shaharlar</option>
+                  {UZBEKISTAN_CITIES.map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="planner-field">
+                <span>Sana</span>
+                <input type="date" value={tripDate} onChange={(e) => setTripDate(e.target.value)} />
+              </label>
+
+              <label className="planner-field">
+                <span>O&apos;rinlar soni</span>
+                <select value={seatsNeeded} onChange={(e) => setSeatsNeeded(Number(e.target.value))}>
+                  {[1, 2, 3, 4].map((n) => (
+                    <option key={n} value={n}>
+                      {n} ta o&apos;rin
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {(originCity || destinationCity || tripDate || seatsNeeded > 1) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setOriginCity('');
+                  setDestinationCity('');
+                  setTripDate('');
+                  setSeatsNeeded(1);
+                }}
+              >
+                Filtrlarni tozalash
+              </Button>
+            )}
+          </div>
+
+          {/* Public Trips List */}
+          <div className="space-y-3">
+            {publicTripsQuery.isLoading ? (
+              <SkeletonCard count={3} />
+            ) : publicTripsQuery.isError ? (
+              <div className="journey-card journey-empty" role="alert">
+                <p>{t('ridesUx.loadError')}</p>
+                <Button type="button" variant="secondary" onClick={() => void publicTripsQuery.refetch()}>
+                  {t('ridesUx.retry')}
+                </Button>
+              </div>
+            ) : publicTrips.length === 0 ? (
+              <div className="journey-card journey-empty">
+                <Car size={28} aria-hidden="true" />
+                <h3>Hozircha mos tayyor reyslar yo&apos;q</h3>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Boshqa shahar tanlang yoki bosh sahifadan o&apos;zingiz buyurtma qoldiring.
+                </p>
+                <Button type="button" variant="primary" size="sm" onClick={() => navigate('/home')}>
+                  Buyurtma yaratish
+                </Button>
+              </div>
+            ) : (
+              publicTrips.map((trip) => {
+                const totalFare = trip.pricePerSeat * seatsNeeded;
+                const driverName = trip.driver
+                  ? `${trip.driver.firstName || ''} ${trip.driver.lastName || ''}`.trim() || 'Haydovchi'
+                  : 'Haydovchi';
+                return (
+                  <article
+                    key={trip._id}
+                    className="journey-card p-4 space-y-3 border border-[var(--border)] rounded-2xl bg-[var(--surface-1)]"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-bold text-base text-[var(--text-primary)]">
+                          {trip.originCity} → {trip.destinationCity}
+                        </h3>
+                        <p className="text-xs text-[var(--text-secondary)] flex items-center gap-1.5 mt-1">
+                          <Clock size={13} className="text-[var(--accent)]" />
+                          {new Date(trip.departureTime).toLocaleString('uz-UZ', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-lg font-black text-[var(--accent)] leading-none">
+                          {trip.pricePerSeat.toLocaleString()}
+                        </p>
+                        <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">so&apos;m / 1 o&apos;rin</p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)] pt-2 border-t border-[var(--border)]">
+                      <span className="font-semibold text-[var(--text-primary)] flex items-center gap-1">
+                        {driverName}
+                        {trip.driverProfile?.isApproved && (
+                          <BadgeCheck size={14} className="text-emerald-500" />
+                        )}
+                      </span>
+                      {trip.driverProfile?.rating != null && (
+                        <span className="flex items-center gap-0.5 text-amber-500 font-bold">
+                          <Star size={12} className="fill-amber-500" />
+                          {trip.driverProfile.rating.toFixed(1)}
+                        </span>
+                      )}
+                      {trip.driverProfile?.carBrand && (
+                        <span className="px-2 py-0.5 rounded-md bg-[var(--surface-2)] text-[11px] font-medium">
+                          {trip.driverProfile.carBrand} · {trip.driverProfile.carColor}
+                        </span>
+                      )}
+                      <span className="ml-auto flex items-center gap-1 font-bold text-emerald-500">
+                        <Users size={13} /> {trip.availableSeats} bo&apos;sh joy
+                      </span>
+                    </div>
+
+                    {trip.notes && (
+                      <p className="text-xs text-[var(--text-secondary)] bg-[var(--surface-2)] px-3 py-2 rounded-xl">
+                        {trip.notes}
+                      </p>
+                    )}
+
+                    <Button
+                      type="button"
+                      variant="primary"
+                      fullWidth
+                      loading={bookTripMutation.isPending}
+                      onClick={() => bookTripMutation.mutate({ tripId: trip._id, seats: seatsNeeded })}
+                    >
+                      Joy band qilish ({seatsNeeded} o&apos;rin · {totalFare.toLocaleString()} so&apos;m)
+                    </Button>
+                  </article>
+                );
+              })
+            )}
+          </div>
         </div>
-      </div>
-
-      <form onSubmit={handleSearch} className="space-y-4 p-5 bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl shadow-sm glass">
-        <Input
-          label="Manzil yoki Shahar"
-          placeholder="Toshkent, Samarkand, sh..."
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-        />
-
-        <div className="grid grid-cols-2 gap-3">
-          <Input
-            type="number"
-            label="Min narx (so'm)"
-            placeholder="30000"
-            value={minPrice}
-            onChange={(e) => setMinPrice(e.target.value)}
-          />
-          <Input
-            type="number"
-            label="Max narx (so'm)"
-            placeholder="150000"
-            value={maxPrice}
-            onChange={(e) => setMaxPrice(e.target.value)}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Input
-            type="date"
-            label="Boshlanish sanasi"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-          />
-          <Input
-            type="date"
-            label="Tugash sanasi"
-            value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-          />
-        </div>
-
-        <Button type="submit" variant="primary" className="w-full py-3 rounded-xl font-bold flex items-center justify-center gap-2">
-          <SearchIcon size={16} />
-          <span>Safarlarni Qidirish</span>
-        </Button>
-      </form>
-
-      {isLoading ? (
-        <Loader />
       ) : (
-        <div className="space-y-4">
-          {searchResults && rides.length === 0 && (
-            <div className="text-center text-xs text-[var(--text-secondary)] py-10 bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl">
-              <Filter size={24} className="mx-auto mb-2 opacity-50" />
-              <p className="font-bold">Hech qanday safar topilmadi</p>
-              <p className="text-[11px] opacity-75 mt-1">Qidiruv parametrlarini o'zgartirib ko'ring</p>
+        <div className="journey-trip-grid">
+          <form className="journey-card driver-filter-card" onSubmit={searchRides}>
+            <label className="driver-search-field">
+              <Search size={20} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={t('journey.searchAddress')}
+                placeholder={t('journey.searchAddress')}
+                value={filters.address}
+                onChange={(event) => update('address', event.target.value)}
+              />
+            </label>
+            <div className="planner-popular">
+              <h3>{t('journey.popularCities')}</h3>
+              <div className="planner-chips">
+                {UZBEKISTAN_CITIES.map((city) => (
+                  <button
+                    key={city}
+                    type="button"
+                    aria-pressed={filters.address === city}
+                    onClick={() => update('address', filters.address === city ? '' : city)}
+                  >
+                    {city}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
+            <details className="planner-options">
+              <summary>
+                <SlidersHorizontal size={18} aria-hidden="true" />
+                <span>{t('ridesUx.filter')}</span>
+                <ChevronDown size={16} aria-hidden="true" />
+              </summary>
+              <div className="driver-filter-fields planner-options-body">
+                <label className="planner-field">
+                  <span>{t('journey.minPrice')}</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    value={filters.minPrice}
+                    onChange={(event) => update('minPrice', event.target.value)}
+                  />
+                </label>
+                <label className="planner-field">
+                  <span>{t('journey.maxPrice')}</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    value={filters.maxPrice}
+                    onChange={(event) => update('maxPrice', event.target.value)}
+                  />
+                </label>
+                <label className="planner-field">
+                  <span>{t('journey.fromDate')}</span>
+                  <input
+                    type="date"
+                    max={filters.toDate || undefined}
+                    value={filters.fromDate}
+                    onChange={(event) => update('fromDate', event.target.value)}
+                  />
+                </label>
+                <label className="planner-field">
+                  <span>{t('journey.toDate')}</span>
+                  <input
+                    type="date"
+                    min={filters.fromDate || undefined}
+                    value={filters.toDate}
+                    onChange={(event) => update('toDate', event.target.value)}
+                  />
+                </label>
+                {reversedFare && (
+                  <p role="alert" className="planner-feedback">
+                    {t('journey.fareError')}
+                  </p>
+                )}
+              </div>
+            </details>
+            <div className="journey-action-row">
+              <Button type="submit" className="journey-primary" disabled={reversedFare} loading={results.isFetching}>
+                {t('common.search')}
+              </Button>
+              {submitted && (
+                <Button type="button" variant="secondary" onClick={clear}>
+                  {t('journey.clearFilters')}
+                </Button>
+              )}
+            </div>
+          </form>
 
-          {rides.map((ride: any) => (
-            <div key={ride._id} className="p-4 bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl shadow-sm glass">
-              <div className="flex justify-between items-center mb-3">
-                <Badge status={ride.status} />
-                <span className="text-xs text-[var(--text-secondary)] font-medium">
-                  {new Date(ride.createdAt).toLocaleDateString()}
-                </span>
+          <div className="space-y-3">
+            {results.isFetching ? (
+              <SkeletonCard count={3} />
+            ) : results.isError ? (
+              <div className="journey-card journey-empty" role="alert">
+                <p>{t('ridesUx.loadError')}</p>
+                <Button type="button" variant="secondary" onClick={() => void results.refetch()}>
+                  {t('ridesUx.retry')}
+                </Button>
               </div>
-              <div className="space-y-2 mb-3">
-                <div className="flex items-start gap-2">
-                  <Navigation size={14} className="text-[var(--success)] mt-0.5" />
-                  <p className="text-xs font-medium truncate">{ride.startPoint.address}</p>
-                </div>
-                <div className="flex items-start gap-2">
-                  <MapPin size={14} className="text-rose-500 mt-0.5" />
-                  <p className="text-xs font-medium truncate">{ride.endPoint.address}</p>
-                </div>
+            ) : submitted === null ? (
+              <div className="journey-card journey-empty">
+                <Search size={28} aria-hidden="true" />
+                <p>{t('journey.searchPrompt')}</p>
               </div>
-              <div className="flex justify-between items-center pt-3 border-t border-[var(--border)]">
-                <span className="text-xs text-[var(--text-secondary)]">{ride.passengerCount} yo'lovchi</span>
-                <span className="text-sm font-bold text-[var(--accent)]">{ride.proposedPrice.toLocaleString()} so'm</span>
+            ) : rides.length === 0 ? (
+              <div className="journey-card journey-empty">
+                <p>{t('journey.noMatches')}</p>
               </div>
-            </div>
-          ))}
+            ) : (
+              rides.map((ride) => (
+                <article key={ride._id} className="journey-card driver-request">
+                  <header className="journey-card-head">
+                    <strong>
+                      {t('ridesUx.fare', { fare: ride.proposedPrice.toLocaleString(i18n.language) })}
+                    </strong>
+                    <span className="journey-status">{t('ridesUx.status.' + ride.status)}</span>
+                  </header>
+                  <RouteLegs start={ride.startPoint.address} end={ride.endPoint.address} />
+                  <footer className="journey-ride-foot text-xs text-[var(--text-secondary)]">
+                    <span className="flex items-center gap-1">
+                      <Calendar size={14} />
+                      {new Date(ride.createdAt).toLocaleDateString(i18n.language)}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Users size={14} />
+                      {ride.passengerCount}
+                    </span>
+                  </footer>
+                </article>
+              ))
+            )}
+          </div>
         </div>
       )}
-    </div>
+    </section>
   );
-};
-
-export default SearchPage;
+}

@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Navigation, MapPin, Car, Users } from 'lucide-react';
-import { rideDetailQuery } from '../../api/rideQueries';
+import { rideApi } from '../../api/rideApi';
 import { driverApi } from '../../api/driverApi';
 import { driverTripApi } from '../../api/driverTripApi';
 import { offerApi } from '../../api/offerApi';
@@ -26,7 +26,11 @@ const SendOfferPage: React.FC = () => {
   const [availableSeats, setAvailableSeats] = useState('');
   const [message, setMessage] = useState('');
 
-  const { data: ride, isLoading } = useQuery(rideDetailQuery(rideId ?? ''));
+  const { data: ride, isLoading } = useQuery({
+    queryKey: ['driverRideDetails', rideId],
+    queryFn: () => rideApi.getDriverRide(rideId!),
+    enabled: Boolean(rideId),
+  });
 
   const { data: driverProfile, isLoading: profileLoading } = useQuery({
     queryKey: ['driverProfile'],
@@ -64,7 +68,15 @@ const SendOfferPage: React.FC = () => {
     onError: (err: unknown) => showToast(getErrorMessage(err, 'Taklif yuborilmadi'), 'error'),
   });
 
-  if (isLoading || profileLoading || !ride) return <Loader />;
+  if (isLoading || profileLoading) return <Loader />;
+  if (!ride || !['pending', 'offered'].includes(ride.status)) {
+    return (
+      <div className="journey-card journey-empty" role="alert">
+        <p>{t('ridesUx.loadError')}</p>
+        <Button type="button" variant="secondary" onClick={() => navigate('/driver')}>{t('ridesUx.backToRequests')}</Button>
+      </div>
+    );
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,7 +116,7 @@ const SendOfferPage: React.FC = () => {
             <Navigation size={16} className="text-[var(--success)] mt-0.5" />
             <div className="min-w-0">
               <p className="text-[10px] text-[var(--text-secondary)] font-semibold uppercase">{t('home.startPoint')}</p>
-              <p className="text-xs font-semibold truncate">{ride.startPoint.address}</p>
+              <p className="text-xs font-semibold truncate">{ride.startPoint.address || t('ridesUx.addressAfterAcceptance')}</p>
             </div>
           </div>
 
@@ -112,7 +124,7 @@ const SendOfferPage: React.FC = () => {
             <MapPin size={16} className="text-rose-500 mt-0.5" />
             <div className="min-w-0">
               <p className="text-[10px] text-[var(--text-secondary)] font-semibold uppercase">{t('home.endPoint')}</p>
-              <p className="text-xs font-semibold truncate">{ride.endPoint.address}</p>
+              <p className="text-xs font-semibold truncate">{ride.endPoint.address || t('ridesUx.addressAfterAcceptance')}</p>
             </div>
           </div>
         </div>

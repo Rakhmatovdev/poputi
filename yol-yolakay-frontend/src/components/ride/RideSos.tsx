@@ -14,6 +14,7 @@ export default function RideSos({ rideId }: { rideId: string }) {
     queryKey,
     queryFn: () => rideSupportApi.getSos(rideId),
     refetchInterval: 5000,
+    refetchOnWindowFocus: true,
   });
   const submit = useMutation({
     mutationFn: () => rideSupportApi.sendSos(rideId, lat != null && lng != null ? { lat, lng } : undefined),

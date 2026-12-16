@@ -3,7 +3,20 @@ import axiosClient from './axiosClient';
 type ApiEnvelope<T> = { success: boolean; message?: string; data?: T; pagination?: unknown };
 const payload = <T>(res: unknown): T => (res as ApiEnvelope<T>).data as T;
 
+interface PilotWeek {
+  from: string;
+  to: string;
+  requested?: number;
+  withoutOffer?: number;
+  firstOfferP50Seconds?: number | null;
+  firstOfferP90Seconds?: number | null;
+  accepted: number;
+  completed: number;
+}
+
 export const adminApi = {
+  getPilotMetrics: () => axiosClient.get('/admin/stats/pilot').then(res => payload<{ weeks: PilotWeek[] }>(res).weeks),
+
   getDashboardStats: () => axiosClient.get('/admin/stats/dashboard').then(res => {
     const stats = payload<{ stats: any }>(res).stats;
     return {
