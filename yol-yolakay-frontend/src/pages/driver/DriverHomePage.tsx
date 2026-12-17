@@ -208,11 +208,56 @@ const DriverHomePage: React.FC = () => {
           )}
           {activeAcceptedOffer && (
             <section className="journey-card journey-ride-summary">
+              {activeOffers.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-1 border-b border-[var(--border)] scrollbar-hide">
+                  <span className="text-[11px] font-bold text-[var(--text-secondary)] shrink-0">
+                    Aktiv safarlar ({activeOffers.length}):
+                  </span>
+                  {activeOffers.map((item, idx) => {
+                    const isCurrent = item.ride._id === activeAcceptedOffer.ride._id;
+                    const passenger = 'passenger' in item.ride ? item.ride.passenger : null;
+                    const passengerLabel = [passenger?.firstName, passenger?.lastName]
+                      .filter(Boolean)
+                      .join(' ') || `Yo'lovchi #${idx + 1}`;
+                    return (
+                      <button
+                        key={item.ride._id}
+                        type="button"
+                        onClick={() => setSearchParams({ ride: item.ride._id }, { replace: true })}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 border transition-all ${
+                          isCurrent
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                            : 'bg-[var(--surface-2)] text-[var(--text-secondary)] border-[var(--border)]'
+                        }`}
+                      >
+                        {item.ride.rideType === 'parcel' ? '📦 ' : ''}{passengerLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <header className="journey-card-head">
                 <h2>{t('ridesUx.active')}</h2>
                 <span className="journey-status">{t('ridesUx.status.' + activeAcceptedOffer.ride.status)}</span>
               </header>
               <RouteLegs start={activeAcceptedOffer.ride.startPoint.address} end={activeAcceptedOffer.ride.endPoint.address} />
+              {(activeAcceptedOffer.ride.rideType === 'parcel' || activeAcceptedOffer.ride.scheduledAt) && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {activeAcceptedOffer.ride.rideType === 'parcel' && (
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-500 border border-amber-500/30 font-bold">
+                      📦 Pochta
+                      {activeAcceptedOffer.ride.parcelDetails?.description ? `: ${activeAcceptedOffer.ride.parcelDetails.description}` : ''}
+                      {activeAcceptedOffer.ride.parcelDetails?.weightKg ? ` (${activeAcceptedOffer.ride.parcelDetails.weightKg} kg)` : ''}
+                      {activeAcceptedOffer.ride.parcelDetails?.receiverPhone ? ` · Tel: ${activeAcceptedOffer.ride.parcelDetails.receiverPhone}` : ''}
+                    </span>
+                  )}
+                  {activeAcceptedOffer.ride.scheduledAt && (
+                    <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)] font-semibold">
+                      📅 {new Date(activeAcceptedOffer.ride.scheduledAt).toLocaleString('uz-UZ', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  )}
+                </div>
+              )}
               <div className="journey-ride-foot">
                 <strong>{t('ridesUx.fare', { fare: Number(activeAcceptedOffer.offeredPrice).toLocaleString(i18n.language) })}</strong>
                 <div className="journey-action-row">

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -32,6 +32,8 @@ import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import { rideApi } from '../../api/rideApi';
 import { activeRideQuery, rideKeys } from '../../api/rideQueries';
+import { forwardGeocode, reverseGeocode } from '../../api/geocodingApi';
+import type { RouteDraft } from '../../store/savedRoutes';
 import { useSocket } from '../../context/SocketContext';
 import { useGeolocation } from '../../hooks/useGeolocation';
 import type { Coordinates } from '../../types';
@@ -68,57 +70,31 @@ const QUICK_PLACES = [
 const getErrorMessage = (err: unknown, fallback: string) =>
   (err as any)?.response?.data?.message || fallback;
 
-async function reverseGeocode(coords: Coordinates): Promise<string> {
-  try {
-    const response = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?lat=${coords.lat}&lon=${coords.lng}&format=json&accept-language=uz`,
-      { headers: { 'Accept-Language': 'uz,ru,en' } }
-    );
-    const data = await response.json();
-    return data.display_name?.split(',').slice(0, 3).join(', ') || `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`;
-  } catch {
-    return `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`;
-  }
-}
-
-async function forwardGeocode(query: string): Promise<{ address: string; coords: Coordinates } | null> {
-  try {
-    const response = await fetch(
-      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query + ', Oʻzbekiston')}&format=json&limit=1&accept-language=uz`,
-      { headers: { 'Accept-Language': 'uz,ru,en' } }
-    );
-    const data = await response.json();
-    if (data && data[0]) {
-      return {
-        address: data[0].display_name?.split(',').slice(0, 3).join(', ') || query,
-        coords: { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) },
-      };
-    }
-  } catch {
-    // fallback
-  }
-  return null;
-}
-
 const UserHomePage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const initialRoute = (location.state as { route?: RouteDraft } | null)?.route;
   const { socket } = useSocket();
   const queryClient = useQueryClient();
   const { lat, lng, loading: locating, refresh } = useGeolocation();
   const { showToast } = useToast();
 
-  const [startAddress, setStartAddress] = useState('Toshkent markazi');
-  const [startCoords, setStartCoords] = useState<Coordinates>(TASHKENT_CENTER);
-  const [endAddress, setEndAddress] = useState('');
-  const [endCoords, setEndCoords] = useState<Coordinates | null>(null);
-  const [originCity, setOriginCity] = useState('Toshkent');
-  const [destinationCity, setDestinationCity] = useState('Samarqand');
-  const [mapCenter, setMapCenter] = useState<Coordinates>(TASHKENT_CENTER);
+  const [startAddress, setStartAddress] = useState(initialRoute?.start.address || 'Toshkent markazi');
+  const [startCoords, setStartCoords] = useState<Coordinates>(initialRoute?.start.coords || TASHKENT_CENTER);
+  const [endAddress, setEndAddress] = useState(initialRoute?.end.address || '');
+  const [endCoords, setEndCoords] = useState<Coordinates | null>(initialRoute?.end.coords || null);
+  const [originCity, setOriginCity] = useState(initialRoute?.start.city || 'Toshkent');
+  const [destinationCity, setDestinationCity] = useState(initialRoute?.end.city || 'Samarqand');
+  const [mapCenter, setMapCenter] = useState<Coordinates>(initialRoute?.start.coords || TASHKENT_CENTER);
   const [mapZoom, setMapZoom] = useState(12);
-  const [proposedPrice, setProposedPrice] = useState(String(DEFAULT_PRICES.city_center));
+  const [proposedPrice, setProposedPrice] = useState(
+    String(DEFAULT_PRICES[initialRoute?.dropoffType || 'city_center'])
+  );
   const [passengerCount, setPassengerCount] = useState(1);
-  const [dropoffType, setDropoffType] = useState<'city_center' | 'exact_address'>('city_center');
+  const [dropoffType, setDropoffType] = useState<'city_center' | 'exact_address'>(
+    initialRoute?.dropoffType || 'city_center'
+  );
   const [comment, setComment] = useState('');
   const [pickingType, setPickingType] = useState<'start' | 'end'>('end');
   const [isResolvingAddress, setIsResolvingAddress] = useState(false);
@@ -194,7 +170,7 @@ const UserHomePage: React.FC = () => {
   }, [activeRideData, navigate]);
 
   useEffect(() => {
-    if (lat && lng) {
+    if (!initialRoute && lat && lng) {
       const coords = { lat, lng };
       setStartCoords(coords);
       setMapCenter(coords);
@@ -202,7 +178,7 @@ const UserHomePage: React.FC = () => {
       setStartAddress('Mening joylashuvim');
       setPickingType('end');
     }
-  }, [lat, lng]);
+  }, [lat, lng, initialRoute]);
 
   const createRideMutation = useMutation({
     mutationFn: rideApi.createRide,
@@ -792,24 +768,45 @@ const UserHomePage: React.FC = () => {
                 className="overflow-hidden"
               >
                 <div className="px-3.5 pb-3.5 pt-2 space-y-3 border-t border-[var(--border)]">
-                  {/* Quick Tashkent hubs */}
+                  {/* Quick Tashkent hubs + Saved Home/Work from Settings */}
                   <div className="flex gap-1.5 overflow-x-auto scrollbar-hide">
-                    {QUICK_PLACES.map((loc) => (
+                    {[
+                      ...(localStorage.getItem('pref_home_address')
+                        ? [{ name: '🏡 Uyim', address: localStorage.getItem('pref_home_address')!, city: originCity, coords: null as Coordinates | null }]
+                        : []),
+                      ...(localStorage.getItem('pref_work_address')
+                        ? [{ name: '💼 Ishim', address: localStorage.getItem('pref_work_address')!, city: originCity, coords: null as Coordinates | null }]
+                        : []),
+                      ...QUICK_PLACES,
+                    ].map((loc) => (
                       <button
                         key={loc.name}
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           triggerHaptic(10);
-                          if (pickingType === 'start') {
-                            setStartCoords(loc.coords);
-                            setStartAddress(loc.address);
-                            setOriginCity(loc.city);
-                          } else {
-                            setEndCoords(loc.coords);
-                            setEndAddress(loc.address);
-                            setDestinationCity(loc.city);
+                          let resolvedCoords = loc.coords;
+                          let resolvedAddress = loc.address;
+                          if (!resolvedCoords) {
+                            setIsResolvingAddress(true);
+                            const geo = await forwardGeocode(loc.address);
+                            setIsResolvingAddress(false);
+                            if (geo) {
+                              resolvedCoords = geo.coords;
+                              resolvedAddress = geo.address;
+                            } else {
+                              resolvedCoords = CITY_COORDINATES[loc.city] || TASHKENT_CENTER;
+                            }
                           }
-                          setMapCenter(loc.coords);
+                          if (pickingType === 'start') {
+                            setStartCoords(resolvedCoords);
+                            setStartAddress(resolvedAddress);
+                            if (loc.coords) setOriginCity(loc.city);
+                          } else {
+                            setEndCoords(resolvedCoords);
+                            setEndAddress(resolvedAddress);
+                            if (loc.coords) setDestinationCity(loc.city);
+                          }
+                          setMapCenter(resolvedCoords);
                           setMapZoom(14);
                         }}
                         className="px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0 bg-[var(--surface-1)] border border-[var(--border)] text-[var(--text-primary)] hover:border-[var(--accent)]/40"

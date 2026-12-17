@@ -116,7 +116,7 @@ const OffersListPage: React.FC = () => {
 
   const handleShareRide = async () => {
     if (!activeRide) return;
-    const shareToken = (activeRide as any).shareToken;
+    const shareToken = activeRide.shareToken;
     const shareUrl = shareToken ? `${window.location.origin}/track/${shareToken}` : window.location.href;
     const shareText = `🚖 Yo'l-Yo'lakay Safarim:\n📍 Dan: ${activeRide.startPoint?.address}\n🏁 Gacha: ${activeRide.endPoint?.address}\n💰 Narxi: ${(activeRide.acceptedOffer?.offeredPrice ?? activeRide.proposedPrice)?.toLocaleString()} so'm\n🔗 Jonli kuzatish: ${shareUrl}`;
     if (navigator.share) {
@@ -132,7 +132,7 @@ const OffersListPage: React.FC = () => {
   };
 
   const canTrack = activeRide.status === 'accepted' || activeRide.status === 'in_progress';
-  const canCancel = activeRide.status === 'pending' || activeRide.status === 'offered' || activeRide.status === 'in_progress';
+  const canCancel = ['pending', 'offered', 'accepted', 'in_progress'].includes(activeRide.status);
   const driver = activeRide.acceptedOffer?.driver;
   const fare = (activeRide.acceptedOffer?.offeredPrice ?? activeRide.proposedPrice).toLocaleString(i18n.language);
 
@@ -156,6 +156,21 @@ const OffersListPage: React.FC = () => {
               <span className="journey-status">{t('ridesUx.status.' + activeRide.status)}</span>
             </header>
             <RouteLegs start={activeRide.startPoint.address} end={activeRide.endPoint.address} />
+            {(activeRide.rideType === 'parcel' || activeRide.scheduledAt) && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {activeRide.rideType === 'parcel' && (
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-500 border border-amber-500/30 font-bold">
+                    📦 Pochta{activeRide.parcelDetails?.description ? `: ${activeRide.parcelDetails.description}` : ''}
+                    {activeRide.parcelDetails?.weightKg ? ` (${activeRide.parcelDetails.weightKg} kg)` : ''}
+                  </span>
+                )}
+                {activeRide.scheduledAt && (
+                  <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)] font-semibold">
+                    📅 {new Date(activeRide.scheduledAt).toLocaleString('uz-UZ', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                )}
+              </div>
+            )}
             {routeDistanceKm !== null && routeDuration && (
               <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                 <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] font-semibold">
@@ -220,7 +235,7 @@ const OffersListPage: React.FC = () => {
             <div className="journey-offer-list">
               {sortedOffers.map((offer, index) => (
                 <OfferCard key={offer._id} offer={offer} isCheapest={index === 0}
-                  rideAmenities={(activeRide as any)?.amenities}
+                  rideAmenities={activeRide.amenities}
                   isLoading={acceptOfferMutation.isPending || rejectOfferMutation.isPending}
                   onAccept={() => acceptOfferMutation.mutate(offer._id)}
                   onReject={() => rejectOfferMutation.mutate(offer._id)}

@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const DriverTrip = require('../models/DriverTrip');
 const DriverProfile = require('../models/DriverProfile');
 const mongoose = require('mongoose');
@@ -7,6 +8,8 @@ const { fail } = require('../services/rideLifecycle');
 const { legacyCityFilter, toRidePreview } = require('../services/ridePreview');
 const Ride = require('../models/Ride');
 const Offer = require('../models/Offer');
+const notificationService = require('../services/notificationService');
+const logger = require('../utils/logger');
 const { success, error } = require('../utils/apiResponse');
 
 function normalizeCity(value) {
@@ -239,88 +242,102 @@ async function bookPublicTrip(req, res, next) {
     const notes = typeof req.body.notes === 'string' ? req.body.notes.trim().slice(0, 500) : undefined;
     const dropoffType = req.body.dropoffType === 'exact_address' ? 'exact_address' : 'city_center';
 
-    const existingActive = await Ride.findOne({
-      passenger: req.user._id,
-      status: { $in: ['pending', 'offered', 'accepted', 'in_progress'] },
+    const { ride, offer, updatedTrip } = await mongoose.connection.transaction(async (session) => {
+      const existingActive = await Ride.findOne({
+        passenger: req.user._id,
+        status: { $in: ['pending', 'offered', 'accepted', 'in_progress'] },
+      }).session(session);
+      if (existingActive) {
+        fail(409, 'Sizda allaqachon aktiv safar mavjud. Avval uni yakunlang yoki bekor qiling.');
+      }
+
+      const updatedTrip = await DriverTrip.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          status: 'scheduled',
+          availableSeats: { $gte: seats },
+          driver: { $ne: req.user._id },
+        },
+        { $inc: { availableSeats: -seats } },
+        { new: true, session }
+      );
+
+      if (!updatedTrip) {
+        fail(409, "Bu reysda yetarli bo'sh o'rin qolmagan yoki reys mavjud emas");
+      }
+
+      if (updatedTrip.availableSeats === 0) {
+        updatedTrip.status = 'full';
+        await updatedTrip.save({ session });
+      }
+
+      const driverProfile = await DriverProfile.findOne({ user: updatedTrip.driver }).session(session);
+      const startCoords = CITY_COORDS[updatedTrip.originCity] || [69.240562, 41.311081];
+      const endCoords = CITY_COORDS[updatedTrip.destinationCity] || [66.959722, 39.654167];
+      const totalPrice = updatedTrip.pricePerSeat * seats;
+
+      const [ride] = await Ride.create([{
+        passenger: req.user._id,
+        startPoint: {
+          address: req.body.pickupAddress || `${updatedTrip.originCity} markazi`,
+          location: { type: 'Point', coordinates: startCoords },
+        },
+        endPoint: {
+          address: req.body.dropoffAddress || `${updatedTrip.destinationCity} markazi`,
+          location: { type: 'Point', coordinates: endCoords },
+        },
+        originCity: updatedTrip.originCity,
+        destinationCity: updatedTrip.destinationCity,
+        proposedPrice: totalPrice,
+        dropoffType,
+        passengerCount: seats,
+        scheduledAt: updatedTrip.departureTime,
+        notes,
+        shareToken: crypto.randomBytes(8).toString('hex'),
+        status: 'accepted',
+        acceptedAt: new Date(),
+      }], { session });
+
+      const [offer] = await Offer.create([{
+        ride: ride._id,
+        driver: updatedTrip.driver,
+        driverTrip: updatedTrip._id,
+        offeredPrice: totalPrice,
+        availableSeats: seats,
+        carInfo: {
+          brand: driverProfile?.carBrand || 'Avtomobil',
+          color: driverProfile?.carColor || '',
+          number: driverProfile?.carNumber || '',
+          year: driverProfile?.carYear,
+          totalSeats: driverProfile?.totalSeats,
+          rating: driverProfile?.rating,
+        },
+        status: 'accepted',
+      }], { session });
+
+      ride.acceptedOffer = offer._id;
+      await ride.save({ session });
+
+      return { ride, offer, updatedTrip };
     });
-    if (existingActive) {
-      return error(res, 'Sizda allaqachon aktiv safar mavjud. Avval uni yakunlang yoki bekor qiling.', 409);
-    }
-
-    const updatedTrip = await DriverTrip.findOneAndUpdate(
-      {
-        _id: req.params.id,
-        status: 'scheduled',
-        availableSeats: { $gte: seats },
-        driver: { $ne: req.user._id },
-      },
-      { $inc: { availableSeats: -seats } },
-      { new: true }
-    );
-
-    if (!updatedTrip) {
-      return error(res, "Bu reysda yetarli bo'sh o'rin qolmagan yoki reys mavjud emas", 409);
-    }
-
-    if (updatedTrip.availableSeats === 0) {
-      updatedTrip.status = 'full';
-      await updatedTrip.save();
-    }
-
-    const driverProfile = await DriverProfile.findOne({ user: updatedTrip.driver });
-    const startCoords = CITY_COORDS[updatedTrip.originCity] || [69.240562, 41.311081];
-    const endCoords = CITY_COORDS[updatedTrip.destinationCity] || [66.959722, 39.654167];
-    const totalPrice = updatedTrip.pricePerSeat * seats;
-
-    const ride = await Ride.create({
-      passenger: req.user._id,
-      startPoint: {
-        address: req.body.pickupAddress || `${updatedTrip.originCity} markazi`,
-        location: { type: 'Point', coordinates: startCoords },
-      },
-      endPoint: {
-        address: req.body.dropoffAddress || `${updatedTrip.destinationCity} markazi`,
-        location: { type: 'Point', coordinates: endCoords },
-      },
-      originCity: updatedTrip.originCity,
-      destinationCity: updatedTrip.destinationCity,
-      proposedPrice: totalPrice,
-      dropoffType,
-      passengerCount: seats,
-      scheduledAt: updatedTrip.departureTime,
-      notes,
-      status: 'accepted',
-      acceptedAt: new Date(),
-    });
-
-    const offer = await Offer.create({
-      ride: ride._id,
-      driver: updatedTrip.driver,
-      driverTrip: updatedTrip._id,
-      offeredPrice: totalPrice,
-      availableSeats: seats,
-      carInfo: {
-        brand: driverProfile?.carBrand || 'Avtomobil',
-        color: driverProfile?.carColor || '',
-        number: driverProfile?.carNumber || '',
-        year: driverProfile?.carYear,
-        totalSeats: driverProfile?.totalSeats,
-        rating: driverProfile?.rating,
-      },
-      status: 'accepted',
-    });
-
-    ride.acceptedOffer = offer._id;
-    await ride.save();
 
     const io = req.app.get('io');
     if (io) {
-      io.to(`user_${updatedTrip.driver}`).emit('offer:accepted', {
+      io.to(String(updatedTrip.driver)).emit('offer:accepted', {
         rideId: ride._id,
         offerId: offer._id,
         tripId: updatedTrip._id,
+        ride,
       });
     }
+
+    await notificationService.notify(io, {
+      recipient: updatedTrip.driver,
+      type: 'offer_accepted',
+      title: 'Yangi yo‘lovchi joy band qildi!',
+      body: `${updatedTrip.originCity} → ${updatedTrip.destinationCity} (${seats} ta o'rin)`,
+      data: { rideId: ride._id, offerId: offer._id, tripId: updatedTrip._id },
+    }).catch(() => logger.error('Could not save trip booking notification'));
 
     return success(res, { ride, offer, trip: updatedTrip }, 'Joy muvaffaqiyatli band qilindi', 201);
   } catch (err) {

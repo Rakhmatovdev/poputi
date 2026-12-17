@@ -543,12 +543,24 @@ async function getPublicTrackByToken(req, res, next) {
       .populate({
         path: 'acceptedOffer',
         select: 'carInfo offeredPrice driver',
-        populate: { path: 'driver', select: 'firstName lastName currentLocation isOnline' },
+        populate: { path: 'driver', select: 'firstName lastName isOnline' },
       })
       .lean();
 
     if (!ride) {
       return error(res, 'Safar havolasi topilmadi', 404);
+    }
+
+    const driverUser = ride.acceptedOffer?.driver;
+    let driverLocation = null;
+    if (driverUser?._id) {
+      const driverProfile = await DriverProfile.findOne({ user: driverUser._id })
+        .select('currentLocation')
+        .lean();
+      const coords = driverProfile?.currentLocation?.coordinates;
+      if (Array.isArray(coords) && coords.length === 2 && (coords[0] !== 0 || coords[1] !== 0)) {
+        driverLocation = driverProfile.currentLocation;
+      }
     }
 
     return success(res, {
@@ -561,11 +573,11 @@ async function getPublicTrackByToken(req, res, next) {
         startPoint: ride.startPoint,
         endPoint: ride.endPoint,
         updatedAt: ride.updatedAt,
-        driver: ride.acceptedOffer?.driver
+        driver: driverUser
           ? {
-              firstName: ride.acceptedOffer.driver.firstName,
-              isOnline: ride.acceptedOffer.driver.isOnline,
-              currentLocation: ride.acceptedOffer.driver.currentLocation || null,
+              firstName: driverUser.firstName,
+              isOnline: driverUser.isOnline,
+              currentLocation: driverLocation,
             }
           : null,
         carInfo: ride.acceptedOffer?.carInfo || null,

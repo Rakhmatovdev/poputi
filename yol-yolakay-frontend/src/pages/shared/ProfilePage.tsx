@@ -56,6 +56,8 @@ const ProfilePage: React.FC = () => {
   const [carNumber, setCarNumber] = useState('');
   const [carYear, setCarYear] = useState(String(new Date().getFullYear()));
   const [totalSeats, setTotalSeats] = useState('4');
+  const [licenseFile, setLicenseFile] = useState<File | null>(null);
+  const [carFile, setCarFile] = useState<File | null>(null);
 
   // Driver car edit state
   const [editingCar, setEditingCar] = useState(false);
@@ -163,6 +165,8 @@ const ProfilePage: React.FC = () => {
       carBrand, carColor, carNumber,
       carYear: Number(carYear),
       totalSeats: Number(totalSeats),
+      ...(licenseFile ? { licenseImage: licenseFile } : {}),
+      ...(carFile ? { carImage: carFile } : {}),
     });
   };
 
@@ -373,6 +377,26 @@ const ProfilePage: React.FC = () => {
                 <Input label="Davlat raqami" placeholder="01A777AA" value={carNumber} onChange={(e) => setCarNumber(e.target.value.toUpperCase())} required />
                 <Input label="Ishlab chiqarilgan yil" type="number" min="1990" max={String(new Date().getFullYear() + 1)} value={carYear} onChange={(e) => setCarYear(e.target.value)} required />
                 <Input label="Jami o'rindiqlar" type="number" min="1" max="8" value={totalSeats} onChange={(e) => setTotalSeats(e.target.value)} required />
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <label className="block space-y-1">
+                  <span className="font-semibold text-[var(--text-secondary)]">Prava rasmi (ixtiyoriy)</span>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    onChange={(e) => setLicenseFile(e.target.files?.[0] ?? null)}
+                    className="block w-full text-[11px] text-[var(--text-secondary)] file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-semibold file:bg-[var(--surface-2)] file:text-[var(--text-primary)]"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold text-[var(--text-secondary)]">Mashina rasmi (ixtiyoriy)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setCarFile(e.target.files?.[0] ?? null)}
+                    className="block w-full text-[11px] text-[var(--text-secondary)] file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-semibold file:bg-[var(--surface-2)] file:text-[var(--text-primary)]"
+                  />
+                </label>
               </div>
               <div className="flex gap-2">
                 <Button type="button" onClick={() => setShowDriverReg(false)} variant="secondary" className="flex-1 py-2.5 rounded-xl text-xs font-semibold">{t('common.cancel')}</Button>

@@ -76,13 +76,21 @@ export interface Ride {
   cashPayment?: CashPayment | null;
   cancelledBy?: 'passenger' | 'driver' | 'admin' | null;
   isReviewed?: boolean;
+  rideType?: 'passenger' | 'parcel';
+  scheduledAt?: string | null;
+  parcelDetails?: {
+    weightKg?: number | null;
+    description?: string | null;
+    receiverPhone?: string | null;
+  };
+  shareToken?: string;
   createdAt: string;
   updatedAt: string;
 }
 
 export type RidePreview = Pick<Ride,
   '_id' | 'originCity' | 'destinationCity' | 'proposedPrice' | 'dropoffType' |
-  'passengerCount' | 'amenities' | 'status' | 'createdAt' | 'updatedAt'
+  'passengerCount' | 'amenities' | 'status' | 'rideType' | 'scheduledAt' | 'parcelDetails' | 'createdAt' | 'updatedAt'
 > & {
   startPoint: Pick<Location, 'address'>;
   endPoint: Pick<Location, 'address'>;
