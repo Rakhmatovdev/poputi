@@ -5,6 +5,7 @@ import { Car, Clock, MapPin, Navigation, RefreshCw, ShieldCheck } from 'lucide-r
 import { rideApi } from '../../api/rideApi';
 import MapView from '../../components/map/MapView';
 import Loader from '../../components/common/Loader';
+import WaitingTimer from '../../components/ride/WaitingTimer';
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   pending: { label: 'Haydovchi qidirilmoqda', color: 'text-amber-500 bg-amber-500/10 border-amber-500/30' },
@@ -103,6 +104,9 @@ const PublicTrackPage: React.FC = () => {
       </div>
 
       <section className="p-4 bg-[var(--surface-1)] border-t border-[var(--border)] max-w-lg w-full mx-auto space-y-3">
+        {track.status === 'accepted' && track.arrivedAt && (
+          <WaitingTimer arrivedAt={track.arrivedAt} />
+        )}
         {(track.rideType === 'parcel' || track.scheduledAt) && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] font-bold">

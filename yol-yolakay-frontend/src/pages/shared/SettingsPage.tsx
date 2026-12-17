@@ -32,6 +32,20 @@ const SettingsPage: React.FC = () => {
     if (typeof user?.autoShareSos === 'boolean') setAutoShareSos(user.autoShareSos);
   }, [user?.emergencyContacts, user?.autoShareSos]);
 
+  const { data: freshProfile } = useQuery({
+    queryKey: ['myProfile'],
+    queryFn: authApi.getProfile,
+  });
+
+  useEffect(() => {
+    if (!freshProfile) return;
+    updateUser({
+      gender: freshProfile.gender ?? null,
+      emergencyContacts: freshProfile.emergencyContacts ?? [],
+      autoShareSos: freshProfile.autoShareSos ?? true,
+    });
+  }, [freshProfile, updateUser]);
+
   const { data: blockedUsers = [] } = useQuery({
     queryKey: ['blockedUsers'],
     queryFn: authApi.getBlockedUsers,

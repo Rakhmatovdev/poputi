@@ -519,6 +519,30 @@ const DriverHomePage: React.FC = () => {
                       </header>
                       <RouteLegs start={ride.startPoint.address || t('ridesUx.addressAfterAcceptance')}
                         end={ride.endPoint.address || t('ridesUx.addressAfterAcceptance')} />
+                      {(ride.dropoffType === 'exact_address' || ride.amenities?.femaleOnly || ride.amenities?.ac || ride.amenities?.luggage) && (
+                        <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                          {ride.dropoffType === 'exact_address' && (
+                            <span className="px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/25 text-sky-400">
+                              🏠 Aniq manzil
+                            </span>
+                          )}
+                          {ride.amenities?.femaleOnly && (
+                            <span className="px-2 py-0.5 rounded-md bg-purple-500/10 border border-purple-500/25 text-purple-400">
+                              👩 Faqat ayollar
+                            </span>
+                          )}
+                          {ride.amenities?.ac && (
+                            <span className="px-2 py-0.5 rounded-md bg-[var(--accent)]/10 border border-[var(--accent)]/25 text-[var(--accent)]">
+                              ❄️ Konditsioner
+                            </span>
+                          )}
+                          {ride.amenities?.luggage && (
+                            <span className="px-2 py-0.5 rounded-md bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)]">
+                              🧳 Yukxona
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {ride.rideType === 'parcel' && ride.parcelDetails?.description && (
                         <p className="text-xs text-[var(--text-secondary)] bg-[var(--surface-2)] px-3 py-1.5 rounded-xl">
                           📦 {ride.parcelDetails.description}

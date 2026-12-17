@@ -95,10 +95,11 @@ const DriverTripsPage: React.FC = () => {
 
   const createMutation = useMutation({
     mutationFn: driverTripApi.create,
-    onSuccess: (trip) => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['driverTrips'] });
-      setSelectedTripId(trip._id);
-      showToast("Yo'nalish joylandi", 'success');
+      setSelectedTripId(res.trip._id);
+      const count = res.createdCount ?? 1;
+      showToast(count > 1 ? `${count} ta takroriy reys joylandi` : "Yo'nalish joylandi", 'success');
     },
     onError: (err: unknown) => showToast(getErrorMessage(err, "Yo'nalish joylanmadi"), 'error'),
   });
@@ -373,6 +374,20 @@ const DriverTripsPage: React.FC = () => {
                 <p className="mt-2 text-xs text-[var(--text-secondary)]">
                   {trip.exactAddressAvailable ? 'Aniq manzil mumkin' : 'Shahar markazigacha'}
                 </p>
+                {(trip.amenities?.femaleOnly || trip.recurrence?.enabled) && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {trip.amenities?.femaleOnly && (
+                      <span className="px-2 py-0.5 rounded-md bg-purple-500/10 border border-purple-500/25 text-purple-400 text-[10px] font-bold">
+                        👩 Faqat ayollar uchun
+                      </span>
+                    )}
+                    {trip.recurrence?.enabled && (
+                      <span className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/25 text-amber-500 text-[10px] font-bold">
+                        🔁 Takroriy
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <div className="mt-3 flex flex-col gap-2">
                   <Button

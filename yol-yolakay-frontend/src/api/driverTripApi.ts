@@ -47,7 +47,7 @@ export type PublicDriverTrip = DriverTrip & {
 
 export const driverTripApi = {
   create: (data: CreateDriverTripInput) =>
-    axiosClient.post('/driver-trips', data).then((res) => payload<{ trip: DriverTrip; createdCount?: number }>(res).trip),
+    axiosClient.post('/driver-trips', data).then((res) => payload<{ trip: DriverTrip; createdCount?: number }>(res)),
 
   getMyTrips: () =>
     axiosClient.get('/driver-trips/my').then((res) => payload<{ trips: DriverTrip[] }>(res).trips ?? []),

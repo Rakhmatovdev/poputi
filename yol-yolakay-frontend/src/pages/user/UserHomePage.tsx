@@ -155,6 +155,36 @@ const UserHomePage: React.FC = () => {
     return { distanceKm, duration, pricing };
   }, [startCoords, endCoords, dropoffType]);
 
+  const { data: marketEstimate } = useQuery({
+    queryKey: [
+      'ridePriceEstimate',
+      originCity,
+      destinationCity,
+      dropoffType,
+      rideType === 'parcel' ? 1 : passengerCount,
+      startCoords?.lat,
+      startCoords?.lng,
+      endCoords?.lat,
+      endCoords?.lng,
+    ],
+    queryFn: () =>
+      rideApi.getPriceEstimate({
+        originCity,
+        destinationCity,
+        dropoffType,
+        passengerCount: rideType === 'parcel' ? 1 : passengerCount,
+        originLat: startCoords?.lat,
+        originLng: startCoords?.lng,
+        destLat: endCoords?.lat,
+        destLng: endCoords?.lng,
+      }),
+    enabled: originCity !== destinationCity,
+  });
+
+  const effectiveMinPrice = marketEstimate?.estimatedMin ?? routeMetrics?.pricing.minPrice ?? 0;
+  const effectiveMaxPrice = marketEstimate?.estimatedMax ?? routeMetrics?.pricing.maxPrice ?? 0;
+  const effectiveRecommendedPrice = marketEstimate?.recommendedPrice ?? routeMetrics?.pricing.recommended ?? 0;
+
   const { data: activeRideData } = useQuery({
     ...activeRideQuery,
     retry: false,
@@ -242,6 +272,16 @@ const UserHomePage: React.FC = () => {
     if (originCity === destinationCity) {
       showToast("Jo'nash va borish shahri bir xil bo'lishi mumkin emas", 'error');
       return;
+    }
+    if (isScheduled) {
+      if (!scheduledAt) {
+        showToast("Rejalashtirilgan jo'nash vaqtini tanlang", 'error');
+        return;
+      }
+      if (new Date(scheduledAt).getTime() < Date.now() - 60_000) {
+        showToast("Jo'nash vaqti hozirgi vaqtdan keyin bo'lishi kerak", 'error');
+        return;
+      }
     }
 
     const paymentLabel =
@@ -567,27 +607,32 @@ const UserHomePage: React.FC = () => {
         </div>
 
         {/* Single Clean Distance & Recommended Price Banner */}
-        {routeMetrics && (
+        {(routeMetrics || marketEstimate) && (
           <div className="p-3 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs font-bold text-[var(--text-primary)]">
-                📍 {routeMetrics.distanceKm} km · ⏱ {routeMetrics.duration}
+                {routeMetrics
+                  ? `📍 ${routeMetrics.distanceKm} km · ⏱ ${routeMetrics.duration}`
+                  : `📍 ${originCity} → ${destinationCity}`}
               </p>
               <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                Tavsiya: {routeMetrics.pricing.minPrice.toLocaleString()} – {routeMetrics.pricing.maxPrice.toLocaleString()} so&apos;m
+                {marketEstimate?.sampleCount && marketEstimate.sampleCount >= 3 ? 'Bozor narxi: ' : 'Tavsiya: '}
+                {effectiveMinPrice.toLocaleString()} – {effectiveMaxPrice.toLocaleString()} so&apos;m
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(12);
-                setProposedPrice(String(routeMetrics.pricing.recommended));
-              }}
-              className="shrink-0 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-[11px] font-bold flex items-center gap-1 hover:bg-emerald-500/25 transition-colors"
-            >
-              <Sparkles size={12} />
-              {(routeMetrics.pricing.recommended / 1000).toFixed(0)}k
-            </button>
+            {effectiveRecommendedPrice > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(12);
+                  setProposedPrice(String(effectiveRecommendedPrice));
+                }}
+                className="shrink-0 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-[11px] font-bold flex items-center gap-1 hover:bg-emerald-500/25 transition-colors"
+              >
+                <Sparkles size={12} />
+                {(effectiveRecommendedPrice / 1000).toFixed(0)}k
+              </button>
+            )}
           </div>
         )}
 

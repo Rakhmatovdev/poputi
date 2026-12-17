@@ -583,6 +583,7 @@ async function getPublicTrackByToken(req, res, next) {
     return success(res, {
       track: {
         status: ride.status,
+        arrivedAt: ride.arrivedAt || null,
         rideType: ride.rideType || 'passenger',
         scheduledAt: ride.scheduledAt || null,
         originCity: ride.originCity,
