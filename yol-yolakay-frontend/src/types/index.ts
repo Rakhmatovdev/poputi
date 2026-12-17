@@ -1,4 +1,9 @@
 // ===== USER =====
+export interface EmergencyContact {
+  name: string;
+  phoneNumber: string;
+}
+
 export interface User {
   _id: string;
   phoneNumber: string;
@@ -6,6 +11,10 @@ export interface User {
   lastName?: string;
   role: 'user' | 'driver' | 'admin' | 'moderator';
   avatar?: string;
+  gender?: 'male' | 'female' | null;
+  emergencyContacts?: EmergencyContact[];
+  autoShareSos?: boolean;
+  blockedUsers?: string[];
   isVerified: boolean;
   isActive: boolean;
   isOnline: boolean;
@@ -26,6 +35,9 @@ export interface DriverProfile {
   totalSeats: number;
   licenseImage?: string;
   carImage?: string;
+  licenseExpiry?: string | null;
+  insuranceExpiry?: string | null;
+  inspectionExpiry?: string | null;
   rating: number;
   totalRides: number;
   isApproved: boolean;
@@ -73,6 +85,7 @@ export interface Ride {
   };
   status: RideStatus;
   acceptedOffer?: Offer;
+  arrivedAt?: string | null;
   cashPayment?: CashPayment | null;
   cancelledBy?: 'passenger' | 'driver' | 'admin' | null;
   isReviewed?: boolean;
@@ -99,6 +112,14 @@ export type RidePreview = Pick<Ride,
 // ===== OFFER =====
 export type OfferStatus = 'pending' | 'accepted' | 'rejected';
 
+export interface CounterOffer {
+  price: number;
+  message?: string;
+  proposedBy: 'passenger' | 'driver';
+  proposedAt: string;
+  status: 'pending' | 'accepted' | 'rejected';
+}
+
 export interface Offer {
   _id: string;
   ride: string;
@@ -107,6 +128,7 @@ export interface Offer {
   offeredPrice: number;
   availableSeats: number;
   estimatedMinutes?: number;
+  counterOffer?: CounterOffer | null;
   carInfo: {
     brand: string;
     color: string;
@@ -140,6 +162,11 @@ export interface DriverTrip {
     nonSmoking?: boolean;
   };
   status: DriverTripStatus;
+  recurrence?: {
+    enabled: boolean;
+    daysOfWeek: number[];
+    seriesId?: string | null;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -165,6 +192,13 @@ export interface Message {
   sender: User;
   receiver: User | string | null;
   text: string;
+  type?: 'text' | 'image' | 'location';
+  imageUrl?: string | null;
+  location?: {
+    lat: number;
+    lng: number;
+    label?: string;
+  };
   isRead: boolean;
   createdAt: string;
 }

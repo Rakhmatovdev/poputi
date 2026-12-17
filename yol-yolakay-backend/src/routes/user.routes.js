@@ -54,6 +54,14 @@ router.patch('/settings/language', userController.updateLanguage);
 // PATCH /api/users/settings/theme
 router.patch('/settings/theme', userController.updateTheme);
 
+// PUT /api/users/me/safety-settings
+router.put('/me/safety-settings', userController.updateSafetySettings);
+
+// GET / POST / DELETE /api/users/me/blocked
+router.get('/me/blocked', userController.getBlockedUsers);
+router.post('/me/block/:targetUserId', userController.blockPeer);
+router.delete('/me/block/:targetUserId', userController.unblockPeer);
+
 // DELETE /api/users/me (must be before /:id routes below)
 router.delete('/me', userController.deleteMyAccount);
 

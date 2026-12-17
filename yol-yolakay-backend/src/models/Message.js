@@ -25,6 +25,26 @@ const messageSchema = new mongoose.Schema(
       trim: true,
       maxlength: [2000, 'Message cannot exceed 2000 characters'],
     },
+    type: {
+      type: String,
+      enum: ['text', 'image', 'location'],
+      default: 'text',
+    },
+    imageUrl: {
+      type: String,
+      default: null,
+    },
+    location: {
+      type: new mongoose.Schema(
+        {
+          lat: { type: Number, required: true, min: -90, max: 90 },
+          lng: { type: Number, required: true, min: -180, max: 180 },
+          label: { type: String, trim: true, maxlength: 200, default: '' },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
     isRead: {
       type: Boolean,
       default: false,

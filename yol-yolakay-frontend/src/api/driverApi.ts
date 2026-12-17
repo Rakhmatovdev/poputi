@@ -9,7 +9,18 @@ type DriverProfileInput = {
   totalSeats?: number;
   licenseImage?: File | Blob | string;
   carImage?: File | Blob | string;
+  licenseExpiry?: string | null;
+  insuranceExpiry?: string | null;
+  inspectionExpiry?: string | null;
 };
+
+export interface DriverDocAlert {
+  key: 'licenseExpiry' | 'insuranceExpiry' | 'inspectionExpiry';
+  label: string;
+  expiryDate: string;
+  daysLeft: number;
+  status: 'expired' | 'expiring_soon';
+}
 
 const payload = <T>(res: unknown): T => (res as ApiEnvelope<T>).data as T;
 const hasBinary = (value: unknown): value is File | Blob => value instanceof File || value instanceof Blob;
@@ -36,7 +47,10 @@ export const driverApi = {
   updateDriverProfile: (data: DriverProfileInput) =>
     axiosClient.put('/drivers/update-profile', buildBody(data)).then(res => payload<{ driverProfile: any }>(res).driverProfile),
 
-  getMyProfile: () => axiosClient.get('/drivers/me').then(res => payload<{ driverProfile: any }>(res).driverProfile),
+  getMyProfile: () => axiosClient.get('/drivers/me').then(res => payload<{ driverProfile: any; docAlerts?: DriverDocAlert[] }>(res).driverProfile),
+
+  getMyProfileFull: () =>
+    axiosClient.get('/drivers/me').then(res => payload<{ driverProfile: any; docAlerts?: DriverDocAlert[] }>(res)),
 
   toggleOnline: () => axiosClient.patch('/drivers/toggle-online').then(res => payload<{ isOnline: boolean }>(res)),
 

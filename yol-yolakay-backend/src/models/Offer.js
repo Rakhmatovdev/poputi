@@ -67,6 +67,19 @@ const offerSchema = new mongoose.Schema(
       trim: true,
       maxlength: 500,
     },
+    counterOffer: {
+      type: new mongoose.Schema(
+        {
+          price: { type: Number, min: 1000, required: true },
+          message: { type: String, trim: true, maxlength: 300, default: '' },
+          proposedBy: { type: String, enum: ['passenger', 'driver'], required: true },
+          proposedAt: { type: Date, default: Date.now },
+          status: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -79,6 +92,8 @@ offerSchema.index({ ride: 1, driver: 1 }, { unique: true }); // One offer per dr
 offerSchema.index({ ride: 1, status: 1 });
 offerSchema.index({ ride: 1, offeredPrice: 1, createdAt: 1 });
 offerSchema.index({ driver: 1, status: 1 });
+offerSchema.index({ driver: 1, createdAt: -1 });
+offerSchema.index({ driverTrip: 1, status: 1 });
 offerSchema.index({ createdAt: -1 });
 
 const Offer = mongoose.model('Offer', offerSchema);

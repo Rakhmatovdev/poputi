@@ -3,20 +3,25 @@ import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-rout
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DriverActions } from '../../layouts/DriverLayout';
-import { ArrowRight, Filter, Search, Car, Users, Route, CheckCircle } from 'lucide-react';
+import { ArrowRight, Filter, Search, Car, Users, Route, CheckCircle, MapPin, AlertTriangle, HandCoins, ShieldBan } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import { rideApi } from '../../api/rideApi';
 import { driverApi } from '../../api/driverApi';
 import { offerApi } from '../../api/offerApi';
+import { authApi } from '../../api/authApi';
 import { useAuthStore } from '../../store/authStore';
 import { useSocket } from '../../context/SocketContext';
 import { useToast } from '../../components/common/useToast';
+import { useConfirm } from '../../components/common/useConfirm';
 import ChatModal from '../../components/common/ChatModal';
 import RideSos from '../../components/ride/RideSos';
+import WaitingTimer from '../../components/ride/WaitingTimer';
+import ExternalNavButtons from '../../components/map/ExternalNavButtons';
 import Button from '../../components/common/Button';
 import RouteLegs from '../../components/ride/RouteLegs';
 import SkeletonCard from '../../components/common/SkeletonCard';
 import { UZBEKISTAN_CITIES } from '../../constants/cities';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 import useSoundNotification from '../../hooks/useSoundNotification';
 
@@ -27,7 +32,7 @@ const DriverHomePage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const chatRideId = searchParams.get('chat');
   const selectedRideId = searchParams.get('ride');
-  const { socket } = useSocket();
+  const { socket, isConnected } = useSocket();
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const { playNewOfferSound } = useSoundNotification();
@@ -100,7 +105,26 @@ const DriverHomePage: React.FC = () => {
           )
         : null;
 
+      // Flush location right when driver switches back from external navigator app
+      const handleVisibility = () => {
+        if (document.visibilityState === 'visible' && 'geolocation' in navigator) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              socket.emit('driver:location:update', {
+                lat: pos.coords.latitude,
+                lng: pos.coords.longitude,
+                rideId: activeRideIdRef.current || undefined,
+              });
+            },
+            () => {},
+            { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }
+          );
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibility);
+
       return () => {
+        document.removeEventListener('visibilitychange', handleVisibility);
         if (watchId !== null) navigator.geolocation.clearWatch(watchId);
         socket.off('connect', joinDriverPool);
         socket.off('ride:new', handleNewRide);
@@ -109,10 +133,12 @@ const DriverHomePage: React.FC = () => {
     }
   }, [socket, user?.isOnline, queryClient, playNewOfferSound]);
 
-  const { data: driverProfile } = useQuery({
-    queryKey: ['driverProfile'],
-    queryFn: driverApi.getMyProfile,
+  const { data: driverProfileFull } = useQuery({
+    queryKey: ['driverProfileFull'],
+    queryFn: driverApi.getMyProfileFull,
   });
+  const driverProfile = driverProfileFull?.driverProfile;
+  const docAlerts = driverProfileFull?.docAlerts ?? [];
 
   // Keep the request visible after the first driver sends an offer.
   const requests = useQuery({
@@ -122,24 +148,58 @@ const DriverHomePage: React.FC = () => {
   });
 
   const { showToast } = useToast();
+  const { confirm } = useConfirm();
 
   const myOffers = useQuery({
     queryKey: ['myAcceptedOffers'],
     queryFn: () => offerApi.getMyOffers(),
-    refetchInterval: 10000,
+    refetchInterval: isConnected ? false : 15_000,
   });
 
   const activeOffers = (myOffers.data?.data ?? []).flatMap(({ ride, ...offer }) =>
     offer.status === 'accepted' && ride && ['accepted', 'in_progress'].includes(ride.status) ? [{ ...offer, ride }] : [],
   );
+  const pendingCounterOffers = (myOffers.data?.data ?? []).filter(
+    (offer: any) => offer.status === 'pending' && offer.counterOffer?.status === 'pending' && offer.ride
+  );
   const activeAcceptedOffer = selectedRideId
     ? activeOffers.find((offer) => offer.ride._id === selectedRideId)
     : activeOffers[0];
+
+  useWakeLock(activeOffers.length > 0);
 
   // Keep the geolocation watcher's closure aware of the current ride without restarting it
   useEffect(() => {
     activeRideIdRef.current = activeAcceptedOffer?.ride?._id || null;
   }, [activeAcceptedOffer]);
+
+  const arrivedMutation = useMutation({
+    mutationFn: (rideId: string) => rideApi.markArrived(rideId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['myAcceptedOffers'] });
+      showToast("Yo'lovchiga kelganingiz haqida xabar yuborildi (5 daqiqa bepul kutish)", 'success');
+    },
+    onError: (err: unknown) => showToast((err as any)?.response?.data?.message || 'Xatolik', 'error'),
+  });
+
+  const respondCounterMutation = useMutation({
+    mutationFn: ({ id, action }: { id: string; action: 'accept' | 'reject' }) =>
+      offerApi.respondCounterOffer(id, action),
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['myAcceptedOffers'] });
+      showToast(vars.action === 'accept' ? 'Qarshi narx qabul qilindi!' : 'Qarshi narx rad etildi', 'info');
+    },
+    onError: (err: unknown) => showToast((err as any)?.response?.data?.message || 'Xatolik', 'error'),
+  });
+
+  const blockPassengerMutation = useMutation({
+    mutationFn: authApi.blockPeer,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['activeRequests'] });
+      showToast("Yo'lovchi qora ro'yxatga qo'shildi", 'success');
+    },
+    onError: (err: unknown) => showToast((err as any)?.response?.data?.message || 'Xatolik', 'error'),
+  });
 
   const startRideMutation = useMutation({
     mutationFn: rideApi.startRide,
@@ -241,6 +301,24 @@ const DriverHomePage: React.FC = () => {
                 <span className="journey-status">{t('ridesUx.status.' + activeAcceptedOffer.ride.status)}</span>
               </header>
               <RouteLegs start={activeAcceptedOffer.ride.startPoint.address} end={activeAcceptedOffer.ride.endPoint.address} />
+              {activeAcceptedOffer.ride.status === 'accepted' && (activeAcceptedOffer.ride as any).arrivedAt && (
+                <WaitingTimer arrivedAt={(activeAcceptedOffer.ride as any).arrivedAt} />
+              )}
+              {(() => {
+                const targetPoint =
+                  activeAcceptedOffer.ride.status === 'in_progress'
+                    ? (activeAcceptedOffer.ride as any).endPoint
+                    : (activeAcceptedOffer.ride as any).startPoint;
+                const coords = targetPoint?.location?.coordinates;
+                if (!Array.isArray(coords) || coords.length !== 2) return null;
+                return (
+                  <ExternalNavButtons
+                    lat={coords[1]}
+                    lng={coords[0]}
+                    label={targetPoint?.address}
+                  />
+                );
+              })()}
               {(activeAcceptedOffer.ride.rideType === 'parcel' || activeAcceptedOffer.ride.scheduledAt) && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   {activeAcceptedOffer.ride.rideType === 'parcel' && (
@@ -264,6 +342,17 @@ const DriverHomePage: React.FC = () => {
                   <Button type="button" variant="secondary" onClick={() => setSearchParams({ chat: activeAcceptedOffer.ride._id })}>
                     {t('pilot.chat')}
                   </Button>
+                  {activeAcceptedOffer.ride.status === 'accepted' && !(activeAcceptedOffer.ride as any).arrivedAt && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      loading={arrivedMutation.isPending}
+                      leftIcon={<MapPin size={16} aria-hidden="true" />}
+                      onClick={() => arrivedMutation.mutate(activeAcceptedOffer.ride._id)}
+                    >
+                      Keldim
+                    </Button>
+                  )}
                   {activeAcceptedOffer.ride.status === 'accepted' ? (
                     <Button type="button" className="journey-primary" loading={startRideMutation.isPending}
                       onClick={() => startRideMutation.mutate(activeAcceptedOffer.ride._id)}>
@@ -276,9 +365,75 @@ const DriverHomePage: React.FC = () => {
                       {t('journey.completeRide')}
                     </Button>
                   )}
+                  {'passenger' in activeAcceptedOffer.ride && (activeAcceptedOffer.ride as any).passenger?._id && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      leftIcon={<ShieldBan size={15} />}
+                      onClick={async () => {
+                        const pId = (activeAcceptedOffer.ride as any).passenger._id;
+                        const ok = await confirm({
+                          title: "Yo'lovchini bloklash",
+                          message: "Bu yo'lovchini qora ro'yxatga qo'shsangiz, kelajakda buyurtmalarini ko'rmaysiz.",
+                          confirmLabel: 'Bloklash',
+                          variant: 'danger',
+                        });
+                        if (ok) blockPassengerMutation.mutate(pId);
+                      }}
+                    >
+                      Bloklash
+                    </Button>
+                  )}
                 </div>
               </div>
               <RideSos rideId={activeAcceptedOffer.ride._id} />
+            </section>
+          )}
+
+          {pendingCounterOffers.length > 0 && (
+            <section className="journey-card space-y-3 border-amber-500/30 bg-amber-500/5">
+              <header className="flex items-center gap-2 text-sm font-bold text-amber-500">
+                <HandCoins size={17} />
+                <span>Qarshi narx takliflari ({pendingCounterOffers.length})</span>
+              </header>
+              <div className="space-y-2.5">
+                {pendingCounterOffers.map((offer: any) => (
+                  <div key={offer._id} className="p-3 rounded-xl bg-[var(--surface-1)] border border-[var(--border)] space-y-2 text-xs">
+                    <p className="font-semibold text-[var(--text-primary)] truncate">
+                      {offer.ride.startPoint?.address} → {offer.ride.endPoint?.address}
+                    </p>
+                    <p className="text-[var(--text-secondary)]">
+                      Sizning narx: <span className="line-through">{Number(offer.offeredPrice).toLocaleString()}</span> →{' '}
+                      <strong className="text-amber-500 text-sm">
+                        {Number(offer.counterOffer.price).toLocaleString()} so&apos;m
+                      </strong>
+                      {offer.counterOffer.message ? ` · "${offer.counterOffer.message}"` : ''}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="flex-1"
+                        loading={respondCounterMutation.isPending}
+                        onClick={() => respondCounterMutation.mutate({ id: offer._id, action: 'reject' })}
+                      >
+                        Rad etish
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        className="flex-1"
+                        loading={respondCounterMutation.isPending}
+                        onClick={() => respondCounterMutation.mutate({ id: offer._id, action: 'accept' })}
+                      >
+                        Roziman
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </section>
           )}
 
@@ -391,6 +546,24 @@ const DriverHomePage: React.FC = () => {
               <div><dt>{t('journey.totalRides')}</dt><dd>{driverProfile.totalRides ?? '—'}</dd></div>
               <div><dt>{t('journey.rating')}</dt><dd>{driverProfile.rating?.toFixed(1) ?? '—'}</dd></div>
             </dl>
+            {docAlerts.length > 0 && (
+              <div className="mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-500 space-y-1">
+                <p className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle size={14} /> Hujjat muddati ogohlantirishi
+                </p>
+                {docAlerts.map((alert) => (
+                  <p key={alert.key}>
+                    {alert.label}:{' '}
+                    {alert.daysLeft < 0
+                      ? `${Math.abs(alert.daysLeft)} kun oldin tugagan`
+                      : `${alert.daysLeft} kun qoldi`}
+                  </p>
+                ))}
+                <Link to="/driver/profile" className="inline-block underline font-bold mt-1">
+                  Profilni yangilash
+                </Link>
+              </div>
+            )}
           </aside>
         )}
       </div>

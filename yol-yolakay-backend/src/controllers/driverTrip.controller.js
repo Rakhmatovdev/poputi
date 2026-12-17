@@ -8,6 +8,7 @@ const { fail } = require('../services/rideLifecycle');
 const { legacyCityFilter, toRidePreview } = require('../services/ridePreview');
 const Ride = require('../models/Ride');
 const Offer = require('../models/Offer');
+const User = require('../models/User');
 const notificationService = require('../services/notificationService');
 const logger = require('../utils/logger');
 const { success, error } = require('../utils/apiResponse');
@@ -26,6 +27,8 @@ async function createTrip(req, res, next) {
       pricePerSeat,
       exactAddressAvailable = false,
       notes,
+      amenities = {},
+      recurrence,
     } = req.body;
 
     const profile = await DriverProfile.findOne({ user: req.user._id });
@@ -55,6 +58,12 @@ async function createTrip(req, res, next) {
       return error(res, 'Price per seat must be at least 1000', 400);
     }
 
+    const daysOfWeek = Array.isArray(recurrence?.daysOfWeek)
+      ? [...new Set(recurrence.daysOfWeek.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))]
+      : [];
+    const recurrenceEnabled = Boolean(recurrence?.enabled) && daysOfWeek.length > 0;
+    const seriesId = recurrenceEnabled ? crypto.randomBytes(6).toString('hex') : null;
+
     const trip = await DriverTrip.create({
       driver: req.user._id,
       originCity: origin,
@@ -64,9 +73,49 @@ async function createTrip(req, res, next) {
       pricePerSeat: price,
       exactAddressAvailable: Boolean(exactAddressAvailable),
       notes,
+      amenities: {
+        ac: Boolean(amenities?.ac),
+        luggage: Boolean(amenities?.luggage),
+        femaleOnly: Boolean(amenities?.femaleOnly),
+        nonSmoking: Boolean(amenities?.nonSmoking),
+      },
+      recurrence: {
+        enabled: recurrenceEnabled,
+        daysOfWeek,
+        seriesId,
+      },
     });
 
-    return success(res, { trip }, 'Driver trip created successfully', 201);
+    const createdTrips = [trip];
+    if (recurrenceEnabled) {
+      const upcomingDates = [];
+      for (let offset = 1; offset <= 14 && upcomingDates.length < 3; offset += 1) {
+        const candidate = new Date(departure);
+        candidate.setDate(candidate.getDate() + offset);
+        if (daysOfWeek.includes(candidate.getDay())) {
+          upcomingDates.push(candidate);
+        }
+      }
+      if (upcomingDates.length > 0) {
+        const extra = await DriverTrip.insertMany(
+          upcomingDates.map((dt) => ({
+            driver: req.user._id,
+            originCity: origin,
+            destinationCity: destination,
+            departureTime: dt,
+            availableSeats: seats,
+            pricePerSeat: price,
+            exactAddressAvailable: Boolean(exactAddressAvailable),
+            notes,
+            amenities: trip.amenities,
+            recurrence: { enabled: true, daysOfWeek, seriesId },
+          }))
+        );
+        createdTrips.push(...extra);
+      }
+    }
+
+    return success(res, { trip, createdCount: createdTrips.length }, 'Driver trip created successfully', 201);
   } catch (err) {
     next(err);
   }
@@ -176,12 +225,23 @@ const CITY_COORDS = {
  */
 async function getPublicTrips(req, res, next) {
   try {
-    const { originCity, destinationCity, date, maxPrice, minSeats } = req.query;
+    const { originCity, destinationCity, date, maxPrice, minSeats, femaleOnly } = req.query;
+    const currentUser = await User.findById(req.user._id).select('blockedUsers').lean();
+    const blockedByUser = currentUser?.blockedUsers || [];
+    const blockedCurrentUsers = await User.find({ blockedUsers: req.user._id }).distinct('_id');
+    const excludedDrivers = [...blockedByUser, ...blockedCurrentUsers];
+
     const query = {
       status: 'scheduled',
       availableSeats: { $gte: Math.max(1, parseInt(minSeats, 10) || 1) },
       departureTime: { $gte: new Date(Date.now() - 15 * 60 * 1000) },
     };
+    if (excludedDrivers.length > 0) {
+      query.driver = { $nin: excludedDrivers };
+    }
+    if (femaleOnly === 'true') {
+      query['amenities.femaleOnly'] = true;
+    }
 
     if (originCity) query.originCity = String(originCity).trim();
     if (destinationCity) query.destinationCity = String(destinationCity).trim();
@@ -345,6 +405,73 @@ async function bookPublicTrip(req, res, next) {
   }
 }
 
+/**
+ * GET /api/driver-trips/:id/bookings
+ * Get accepted bookings / passengers for a driver trip
+ */
+async function getTripBookings(req, res, next) {
+  try {
+    const trip = await DriverTrip.findOne({ _id: req.params.id, driver: req.user._id }).lean();
+    if (!trip) {
+      return error(res, 'Driver trip not found', 404);
+    }
+
+    const acceptedOffers = await Offer.find({ driverTrip: trip._id, status: 'accepted' })
+      .populate({
+        path: 'ride',
+        populate: { path: 'passenger', select: 'firstName lastName phoneNumber avatar' },
+      })
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const bookings = acceptedOffers
+      .filter((o) => o.ride && o.ride.status !== 'cancelled')
+      .map((o) => ({
+        offerId: o._id,
+        offeredPrice: o.offeredPrice,
+        seats: o.availableSeats,
+        ride: o.ride,
+      }));
+
+    return success(res, { trip, bookings }, 'Trip bookings retrieved successfully');
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * PATCH /api/driver-trips/:id/complete
+ * Mark a scheduled/full driver trip as completed once active passenger rides are finished
+ */
+async function completeTrip(req, res, next) {
+  try {
+    const trip = await DriverTrip.findOne({ _id: req.params.id, driver: req.user._id });
+    if (!trip) {
+      return error(res, 'Driver trip not found', 404);
+    }
+    if (!['scheduled', 'full'].includes(trip.status)) {
+      return error(res, 'Only active scheduled or full trips can be completed', 400);
+    }
+
+    const activeOfferIds = await Offer.find({ driverTrip: trip._id, status: 'accepted' }).distinct('_id');
+    const unfinishedRide = await Ride.exists({
+      acceptedOffer: { $in: activeOfferIds },
+      status: { $in: ['accepted', 'in_progress'] },
+    });
+
+    if (unfinishedRide) {
+      return error(res, "Reysni yakunlashdan oldin barcha aktiv yo'lovchi safarlarini yakunlang", 409);
+    }
+
+    trip.status = 'completed';
+    await trip.save();
+
+    return success(res, { trip }, 'Driver trip completed successfully');
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createTrip,
   getMyTrips,
@@ -352,4 +479,6 @@ module.exports = {
   cancelTrip,
   getPublicTrips,
   bookPublicTrip,
+  getTripBookings,
+  completeTrip,
 };

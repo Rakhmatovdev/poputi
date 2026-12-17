@@ -47,7 +47,7 @@ export const NetworkBanner: React.FC = () => {
         {!isOnline ? (
           <>
             <WifiOff size={14} className="animate-pulse" />
-            <span>Internet aloqasi uzildi. Qayta ulanmoqda...</span>
+            <span>Internet aloqasi uzildi — saqlangan ma'lumotlar ko'rsatilmoqda...</span>
           </>
         ) : (
           <>

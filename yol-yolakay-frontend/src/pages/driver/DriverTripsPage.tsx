@@ -6,8 +6,10 @@ import {
   Banknote,
   CalendarClock,
   Car,
+  CheckCircle2,
   MapPin,
   Navigation,
+  Phone,
   Route,
   Search,
   Users,
@@ -18,7 +20,8 @@ import { driverApi } from '../../api/driverApi';
 import { UZBEKISTAN_CITIES } from '../../constants/cities';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
-import Loader from '../../components/common/Loader';
+import { InlineLoader } from '../../components/common/Loader';
+import SkeletonCard from '../../components/common/SkeletonCard';
 import { useToast } from '../../components/common/useToast';
 import { useConfirm } from '../../components/common/useConfirm';
 
@@ -45,6 +48,9 @@ const DriverTripsPage: React.FC = () => {
   const [availableSeats, setAvailableSeats] = useState('4');
   const [pricePerSeat, setPricePerSeat] = useState('55000');
   const [exactAddressAvailable, setExactAddressAvailable] = useState(false);
+  const [femaleOnly, setFemaleOnly] = useState(false);
+  const [recurringEnabled, setRecurringEnabled] = useState(false);
+  const [recurringDays, setRecurringDays] = useState<number[]>([1, 3, 5]);
   const [notes, setNotes] = useState('');
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
 
@@ -62,6 +68,17 @@ const DriverTripsPage: React.FC = () => {
     queryFn: driverTripApi.getMyTrips,
   });
 
+  const selectedTrip = trips.find((t) => t._id === selectedTripId) || null;
+
+  const {
+    data: bookingsData,
+    isLoading: bookingsLoading,
+  } = useQuery({
+    queryKey: ['driverTripBookings', selectedTripId],
+    queryFn: () => driverTripApi.getBookings(selectedTripId!),
+    enabled: !!selectedTripId,
+  });
+
   const {
     data: matchData,
     isLoading: matchesLoading,
@@ -69,7 +86,7 @@ const DriverTripsPage: React.FC = () => {
   } = useQuery({
     queryKey: ['driverTripMatches', selectedTripId],
     queryFn: () => driverTripApi.getMatches(selectedTripId!),
-    enabled: !!selectedTripId,
+    enabled: !!selectedTripId && selectedTrip?.status === 'scheduled',
   });
 
   useEffect(() => {
@@ -84,6 +101,16 @@ const DriverTripsPage: React.FC = () => {
       showToast("Yo'nalish joylandi", 'success');
     },
     onError: (err: unknown) => showToast(getErrorMessage(err, "Yo'nalish joylanmadi"), 'error'),
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: driverTripApi.complete,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['driverTrips'] });
+      setSelectedTripId(null);
+      showToast('Reys muvaffaqiyatli yakunlandi', 'success');
+    },
+    onError: (err: unknown) => showToast(getErrorMessage(err, 'Reysni yakunlab bo‘lmadi'), 'error'),
   });
 
   const cancelMutation = useMutation({
@@ -120,6 +147,10 @@ const DriverTripsPage: React.FC = () => {
       pricePerSeat: price,
       exactAddressAvailable,
       notes: notes.trim() || undefined,
+      amenities: { femaleOnly },
+      recurrence: recurringEnabled && recurringDays.length > 0
+        ? { enabled: true, daysOfWeek: recurringDays }
+        : undefined,
     });
   };
 
@@ -239,6 +270,62 @@ const DriverTripsPage: React.FC = () => {
           />
         </label>
 
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2">
+            <span className="text-sm font-medium">👩 Faqat ayollar uchun</span>
+            <input
+              type="checkbox"
+              checked={femaleOnly}
+              onChange={(e) => setFemaleOnly(e.target.checked)}
+              className="h-5 w-5 accent-amber-500"
+            />
+          </label>
+          <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2">
+            <span className="text-sm font-medium">🔁 Haftalik takroriy reys</span>
+            <input
+              type="checkbox"
+              checked={recurringEnabled}
+              onChange={(e) => setRecurringEnabled(e.target.checked)}
+              className="h-5 w-5 accent-amber-500"
+            />
+          </label>
+        </div>
+
+        {recurringEnabled && (
+          <div className="flex flex-wrap items-center gap-1.5 p-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)]">
+            <span className="text-xs font-semibold text-[var(--text-secondary)] mr-1">Kunlar:</span>
+            {[
+              { id: 1, label: 'Du' },
+              { id: 2, label: 'Se' },
+              { id: 3, label: 'Ch' },
+              { id: 4, label: 'Pa' },
+              { id: 5, label: 'Ju' },
+              { id: 6, label: 'Sh' },
+              { id: 0, label: 'Ya' },
+            ].map((day) => {
+              const active = recurringDays.includes(day.id);
+              return (
+                <button
+                  key={day.id}
+                  type="button"
+                  onClick={() =>
+                    setRecurringDays((curr) =>
+                      curr.includes(day.id) ? curr.filter((d) => d !== day.id) : [...curr, day.id]
+                    )
+                  }
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
+                    active
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                      : 'bg-[var(--surface-1)] text-[var(--text-secondary)] border-[var(--border)]'
+                  }`}
+                >
+                  {day.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <Button type="submit" variant="primary" className="w-full" loading={createMutation.isPending} leftIcon={<Route size={18} />}>
           Yo'nalishni joylash
         </Button>
@@ -247,7 +334,7 @@ const DriverTripsPage: React.FC = () => {
       <section>
         <h2 className="mb-3 text-lg font-bold">Faol safarlar</h2>
         {isLoading ? (
-          <Loader />
+          <SkeletonCard variant="trip" count={2} className="grid gap-3 sm:grid-cols-2" />
         ) : isError ? (
           <p className="py-8 text-center text-sm text-rose-500">Yo'nalishlar yuklanmadi</p>
         ) : trips.length === 0 ? (
@@ -287,16 +374,30 @@ const DriverTripsPage: React.FC = () => {
                   {trip.exactAddressAvailable ? 'Aniq manzil mumkin' : 'Shahar markazigacha'}
                 </p>
 
-                <Button
-                  type="button"
-                  variant={selectedTripId === trip._id ? 'primary' : 'secondary'}
-                  className="mt-3 w-full"
-                  onClick={() => setSelectedTripId(trip._id)}
-                  disabled={trip.status !== 'scheduled'}
-                  leftIcon={<Search size={16} />}
-                >
-                  {trip.status === 'scheduled' ? "Mos yo'lovchilar" : 'Joy qolmagan'}
-                </Button>
+                <div className="mt-3 flex flex-col gap-2">
+                  <Button
+                    type="button"
+                    variant={selectedTripId === trip._id ? 'primary' : 'secondary'}
+                    className="w-full"
+                    onClick={() => setSelectedTripId(trip._id)}
+                    leftIcon={<Search size={16} />}
+                  >
+                    {trip.status === 'scheduled' ? "Yo'lovchilar & Moslar" : "Band qilingan yo'lovchilar"}
+                  </Button>
+                  {['scheduled', 'full'].includes(trip.status) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                      loading={completeMutation.isPending && completeMutation.variables === trip._id}
+                      onClick={() => completeMutation.mutate(trip._id)}
+                      leftIcon={<CheckCircle2 size={15} />}
+                    >
+                      Reysni yakunlash
+                    </Button>
+                  )}
+                </div>
               </article>
             ))}
           </div>
@@ -304,43 +405,106 @@ const DriverTripsPage: React.FC = () => {
       </section>
 
       {selectedTripId && (
-        <section className="border-t border-[var(--border)] pt-5">
-          <h2 className="mb-3 text-lg font-bold">Mos yo'lovchilar</h2>
-          {matchesLoading ? (
-            <Loader />
-          ) : matchesError ? (
-            <p className="py-8 text-center text-sm text-rose-500">Mos buyurtmalar yuklanmadi</p>
-          ) : matchingRides.length === 0 ? (
-            <p className="py-8 text-center text-sm text-[var(--text-secondary)]">Hozircha shu yo'nalishda buyurtma yo'q</p>
-          ) : (
-            <div className="space-y-3">
-              {matchingRides.map((ride) => (
-                <article key={ride._id} className="border border-[var(--border)] bg-[var(--surface-1)] p-4">
-                  <div className="space-y-2 text-sm">
-                    <p className="flex items-start gap-2">
-                      <Navigation size={15} className="mt-0.5 shrink-0 text-emerald-500" />
-                      <span className="min-w-0 truncate">{ride.startPoint.address || t('ridesUx.addressAfterAcceptance')}</span>
-                    </p>
-                    <p className="flex items-start gap-2">
-                      <MapPin size={15} className="mt-0.5 shrink-0 text-rose-500" />
-                      <span className="min-w-0 truncate">{ride.endPoint.address || t('ridesUx.addressAfterAcceptance')}</span>
-                    </p>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs">
-                    <span className="flex items-center gap-1.5"><Users size={14} /> {ride.passengerCount} kishi</span>
-                    <strong className="text-emerald-500">{ride.proposedPrice.toLocaleString()} so'm</strong>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    className="mt-3 w-full"
-                    onClick={() => navigate('/driver/offer/' + ride._id + '?tripId=' + selectedTripId)}
-                    leftIcon={<Car size={16} />}
-                  >
-                    Taklif yuborish
-                  </Button>
-                </article>
-              ))}
+        <section className="border-t border-[var(--border)] pt-5 space-y-6">
+          {/* Booked Passengers on this Trip */}
+          <div>
+            <h2 className="mb-3 text-lg font-bold flex items-center justify-between">
+              <span>Band qilgan yo&apos;lovchilar</span>
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 font-bold">
+                {(bookingsData?.bookings ?? []).length}
+              </span>
+            </h2>
+            {bookingsLoading ? (
+              <InlineLoader label="Yo'lovchilar yuklanmoqda..." />
+            ) : (bookingsData?.bookings ?? []).length === 0 ? (
+              <p className="py-4 text-sm text-[var(--text-secondary)]">
+                Hali ushbu reysda joy band qilgan yo&apos;lovchilar yo&apos;q.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {(bookingsData?.bookings ?? []).map((booking) => {
+                  const p = booking.ride?.passenger;
+                  const pName = [p?.firstName, p?.lastName].filter(Boolean).join(' ') || "Yo'lovchi";
+                  return (
+                    <article key={booking.offerId} className="rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] p-4 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-sm text-[var(--text-primary)]">{pName}</p>
+                          <p className="text-xs text-[var(--text-secondary)]">
+                            {booking.seats} ta o&apos;rin · {Number(booking.offeredPrice || 0).toLocaleString()} so&apos;m
+                          </p>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--surface-2)] border border-[var(--border)]">
+                          {t('ridesUx.status.' + booking.ride?.status)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]">
+                        {p?.phoneNumber && (
+                          <a
+                            href={`tel:${p.phoneNumber}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/25 text-xs font-bold"
+                          >
+                            <Phone size={13} /> {p.phoneNumber}
+                          </a>
+                        )}
+                        {['accepted', 'in_progress'].includes(booking.ride?.status) && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            onClick={() => navigate(`/driver?ride=${booking.ride._id}`)}
+                          >
+                            Safarni boshqarish →
+                          </Button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {selectedTrip?.status === 'scheduled' && (
+            <div>
+              <h2 className="mb-3 text-lg font-bold">Mos yangi so&apos;rovlar</h2>
+              {matchesLoading ? (
+                <SkeletonCard variant="simple" count={2} />
+              ) : matchesError ? (
+                <p className="py-8 text-center text-sm text-rose-500">Mos buyurtmalar yuklanmadi</p>
+              ) : matchingRides.length === 0 ? (
+                <p className="py-6 text-center text-sm text-[var(--text-secondary)]">Hozircha shu yo&apos;nalishda yangi buyurtma yo&apos;q</p>
+              ) : (
+                <div className="space-y-3">
+                  {matchingRides.map((ride) => (
+                    <article key={ride._id} className="border border-[var(--border)] bg-[var(--surface-1)] p-4">
+                      <div className="space-y-2 text-sm">
+                        <p className="flex items-start gap-2">
+                          <Navigation size={15} className="mt-0.5 shrink-0 text-emerald-500" />
+                          <span className="min-w-0 truncate">{ride.startPoint.address || t('ridesUx.addressAfterAcceptance')}</span>
+                        </p>
+                        <p className="flex items-start gap-2">
+                          <MapPin size={15} className="mt-0.5 shrink-0 text-rose-500" />
+                          <span className="min-w-0 truncate">{ride.endPoint.address || t('ridesUx.addressAfterAcceptance')}</span>
+                        </p>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs">
+                        <span className="flex items-center gap-1.5"><Users size={14} /> {ride.passengerCount} kishi</span>
+                        <strong className="text-emerald-500">{ride.proposedPrice.toLocaleString()} so&apos;m</strong>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        className="mt-3 w-full"
+                        onClick={() => navigate('/driver/offer/' + ride._id + '?tripId=' + selectedTripId)}
+                        leftIcon={<Car size={16} />}
+                      >
+                        Taklif yuborish
+                      </Button>
+                    </article>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </section>

@@ -55,10 +55,19 @@ export function useGeolocation(options?: PositionOptions, enabled = true) {
     if (!enabled) return;
     getCurrentPosition();
 
-    // Update every 30 seconds
-    const interval = setInterval(getCurrentPosition, 30000);
+    // Update periodically and immediately when returning from external navigator app
+    const interval = setInterval(getCurrentPosition, 15000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        getCurrentPosition();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [enabled, getCurrentPosition]);
 
   return { ...state, refresh: getCurrentPosition };

@@ -2,7 +2,8 @@ import React from 'react';
 
 interface SkeletonCardProps {
   count?: number;
-  variant?: 'offer' | 'history' | 'simple';
+  variant?: 'offer' | 'history' | 'trip' | 'simple';
+  className?: string;
 }
 
 const ShimmerLine: React.FC<{ w?: string; h?: string; className?: string }> = ({ w = 'w-full', h = 'h-3', className = '' }) => (
@@ -87,12 +88,41 @@ const SimpleSkeleton: React.FC = () => (
   </div>
 );
 
-export const SkeletonCard: React.FC<SkeletonCardProps> = ({ count = 3, variant = 'simple' }) => {
-  const Component = variant === 'offer' ? OfferSkeleton : variant === 'history' ? HistorySkeleton : SimpleSkeleton;
+const TripSkeleton: React.FC = () => (
+  <div className="p-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] space-y-3">
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex-1 space-y-2">
+        <ShimmerLine w="w-2/3" h="h-4" />
+        <ShimmerLine w="w-1/2" h="h-3" />
+      </div>
+      <div className="w-16 h-6 rounded-full shimmer shrink-0" />
+    </div>
+    <div className="flex items-center gap-3 pt-1">
+      <ShimmerLine w="w-20" h="h-3" />
+      <ShimmerLine w="w-24" h="h-3" />
+    </div>
+    <div className="flex gap-2 pt-2 border-t border-[var(--border)]/50">
+      <div className="flex-1 h-9 rounded-xl shimmer" />
+      <div className="w-20 h-9 rounded-xl shimmer" />
+    </div>
+  </div>
+);
+
+export const SkeletonCard: React.FC<SkeletonCardProps> = ({ count = 3, variant = 'simple', className = 'space-y-3' }) => {
+  const Component =
+    variant === 'offer'
+      ? OfferSkeleton
+      : variant === 'history'
+        ? HistorySkeleton
+        : variant === 'trip'
+          ? TripSkeleton
+          : SimpleSkeleton;
   return (
-    <div className="space-y-3">
+    <div className={className} aria-busy="true" aria-label="Yuklanmoqda">
       {Array.from({ length: count }).map((_, i) => (
-        <Component key={i} />
+        <div key={i} className="animate-fade-in" style={{ animationDelay: `${i * 60}ms` }}>
+          <Component />
+        </div>
       ))}
     </div>
   );

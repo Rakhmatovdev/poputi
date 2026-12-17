@@ -22,6 +22,12 @@ export const offerApi = {
 
   rejectOffer: (id: string) => axiosClient.patch(`/offers/${id}/reject`).then(res => payload<{ offer: any }>(res).offer),
 
+  counterOffer: (id: string, offeredPrice: number, message?: string) =>
+    axiosClient.patch(`/offers/${id}/counter`, { offeredPrice, message }).then(res => payload<{ offer: Offer }>(res).offer),
+
+  respondCounterOffer: (id: string, action: 'accept' | 'reject') =>
+    axiosClient.patch(`/offers/${id}/counter/respond`, { action }).then(res => payload<{ offer: Offer }>(res).offer),
+
   getMyOffers: (page = 1, limit = 20) =>
     axiosClient.get<unknown, { data: DriverOffer[] }>('/offers/my', { params: { page, limit } }),
 

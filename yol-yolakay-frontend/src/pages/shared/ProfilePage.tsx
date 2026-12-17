@@ -48,6 +48,7 @@ const ProfilePage: React.FC = () => {
   // Profile edit state
   const [firstName, setFirstName] = useState(user?.firstName || '');
   const [lastName, setLastName] = useState(user?.lastName || '');
+  const [gender, setGender] = useState<'male' | 'female' | ''>(user?.gender ?? '');
 
   // Driver registration state
   const [showDriverReg, setShowDriverReg] = useState(false);
@@ -66,12 +67,17 @@ const ProfilePage: React.FC = () => {
   const [editCarNumber, setEditCarNumber] = useState('');
   const [editCarYear, setEditCarYear] = useState('');
   const [editTotalSeats, setEditTotalSeats] = useState('');
+  const [editLicenseExpiry, setEditLicenseExpiry] = useState('');
+  const [editInsuranceExpiry, setEditInsuranceExpiry] = useState('');
+  const [editInspectionExpiry, setEditInspectionExpiry] = useState('');
 
-  const { data: driverProfile } = useQuery({
-    queryKey: ['driverProfile'],
-    queryFn: () => driverApi.getMyProfile(),
+  const { data: driverProfileFull } = useQuery({
+    queryKey: ['driverProfileFull'],
+    queryFn: () => driverApi.getMyProfileFull(),
     enabled: user?.role === 'driver',
   });
+  const driverProfile = driverProfileFull?.driverProfile;
+  const docAlerts = driverProfileFull?.docAlerts ?? [];
 
   // Sync car edit fields when driverProfile loads
   useEffect(() => {
@@ -81,6 +87,9 @@ const ProfilePage: React.FC = () => {
       setEditCarNumber((driverProfile as any).carNumber || '');
       setEditCarYear(String((driverProfile as any).carYear || new Date().getFullYear()));
       setEditTotalSeats(String((driverProfile as any).totalSeats || 4));
+      setEditLicenseExpiry((driverProfile as any).licenseExpiry ? String((driverProfile as any).licenseExpiry).slice(0, 10) : '');
+      setEditInsuranceExpiry((driverProfile as any).insuranceExpiry ? String((driverProfile as any).insuranceExpiry).slice(0, 10) : '');
+      setEditInspectionExpiry((driverProfile as any).inspectionExpiry ? String((driverProfile as any).inspectionExpiry).slice(0, 10) : '');
     }
   }, [driverProfile, editingCar]);
 
@@ -102,7 +111,7 @@ const ProfilePage: React.FC = () => {
   const updateProfileMutation = useMutation({
     mutationFn: authApi.updateProfile,
     onSuccess: (data: any) => {
-      updateUser({ firstName: data.firstName, lastName: data.lastName });
+      updateUser({ firstName: data.firstName, lastName: data.lastName, gender: data.gender ?? null });
       showToast('Profil yangilandi', 'success');
     },
     onError: (err: unknown) => showToast(getErr(err, 'Profil yangilanmadi'), 'error'),
@@ -113,6 +122,7 @@ const ProfilePage: React.FC = () => {
     mutationFn: driverApi.updateDriverProfile,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['driverProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['driverProfileFull'] });
       setEditingCar(false);
       showToast('Mashina ma\'lumotlari yangilandi', 'success');
     },
@@ -141,7 +151,7 @@ const ProfilePage: React.FC = () => {
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfileMutation.mutate({ firstName, lastName } as any);
+    updateProfileMutation.mutate({ firstName, lastName, gender: gender || null } as any);
   };
 
   const handleSaveCar = (e: React.FormEvent) => {
@@ -152,6 +162,9 @@ const ProfilePage: React.FC = () => {
       carNumber: editCarNumber,
       carYear: Number(editCarYear),
       totalSeats: Number(editTotalSeats),
+      licenseExpiry: editLicenseExpiry || null,
+      insuranceExpiry: editInsuranceExpiry || null,
+      inspectionExpiry: editInspectionExpiry || null,
     });
   };
 
@@ -259,11 +272,23 @@ const ProfilePage: React.FC = () => {
 
       {/* ── Edit name ── */}
       <form onSubmit={handleSaveName} className="p-5 bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl shadow-sm space-y-4 glass">
-        <h4 className="font-bold text-sm">Ism-familya tahrirlash</h4>
+        <h4 className="font-bold text-sm">Shaxsiy ma&apos;lumotlar</h4>
         <div className="grid grid-cols-2 gap-3">
           <Input label={t('auth.profile.firstName')} value={firstName} onChange={(e) => setFirstName(e.target.value)} />
           <Input label={t('auth.profile.lastName')} value={lastName} onChange={(e) => setLastName(e.target.value)} />
         </div>
+        <label className="block space-y-1">
+          <span className="text-xs font-semibold text-[var(--text-secondary)]">Jins (&ldquo;Faqat ayollar uchun&rdquo; safari uchun)</span>
+          <select
+            className="input-base !text-xs"
+            value={gender}
+            onChange={(e) => setGender(e.target.value as 'male' | 'female' | '')}
+          >
+            <option value="">Ko&apos;rsatilmagan</option>
+            <option value="male">Erkak</option>
+            <option value="female">Ayol</option>
+          </select>
+        </label>
         <Button type="submit" variant="primary" className="w-full py-2.5 rounded-xl font-bold text-xs" loading={updateProfileMutation.isPending}>
           {t('profile.save')}
         </Button>
@@ -304,6 +329,9 @@ const ProfilePage: React.FC = () => {
                   <Input label="Davlat raqami" value={editCarNumber} onChange={(e) => setEditCarNumber(e.target.value.toUpperCase())} required />
                   <Input label="Yili" type="number" min="1990" max={String(new Date().getFullYear() + 1)} value={editCarYear} onChange={(e) => setEditCarYear(e.target.value)} required />
                   <Input label="O'rindiqlar" type="number" min="1" max="8" value={editTotalSeats} onChange={(e) => setEditTotalSeats(e.target.value)} required />
+                  <Input label="Guvohnoma muddati" type="date" value={editLicenseExpiry} onChange={(e) => setEditLicenseExpiry(e.target.value)} />
+                  <Input label="Sug'urta muddati" type="date" value={editInsuranceExpiry} onChange={(e) => setEditInsuranceExpiry(e.target.value)} />
+                  <Input label="Texnik ko'rik muddati" type="date" value={editInspectionExpiry} onChange={(e) => setEditInspectionExpiry(e.target.value)} />
                 </div>
                 <div className="flex gap-2">
                   <button
@@ -339,6 +367,16 @@ const ProfilePage: React.FC = () => {
                     <p className="font-bold truncate">{item.value ?? '-'}</p>
                   </div>
                 ))}
+                {docAlerts.length > 0 && (
+                  <div className="col-span-3 mt-1 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500 space-y-1">
+                    <p className="font-bold text-xs">⚠️ Hujjat muddati eslatmasi</p>
+                    {docAlerts.map((a) => (
+                      <p key={a.key} className="text-[11px]">
+                        {a.label}: {a.daysLeft < 0 ? `${Math.abs(a.daysLeft)} kun oldin tugagan` : `${a.daysLeft} kun qoldi`}
+                      </p>
+                    ))}
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>

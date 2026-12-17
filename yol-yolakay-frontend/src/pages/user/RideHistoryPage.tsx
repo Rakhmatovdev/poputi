@@ -128,7 +128,7 @@ export default function RideHistoryPage() {
                       leftIcon={<Star size={16} />} onClick={() => setReviewRide(ride)}>{t('ridesUx.review')}</Button>
                   )}
                   {ride.status === 'completed' && ride.isReviewed && <span className="text-xs text-[var(--text-secondary)]">{t('ridesUx.reviewed')}</span>}
-                  {ride.cashPayment && (
+                  {ride.status === 'completed' && (
                     <Button type="button" variant="secondary" className="min-h-12"
                       leftIcon={<Receipt size={16} />} onClick={() => setReceiptRide(ride)}>{t('ridesUx.receipt')}</Button>
                   )}

@@ -63,7 +63,7 @@ const AdminRides: React.FC = () => {
       <AdminDataTable columns={["Yo'lovchi", 'Haydovchi', "Yo'nalish", 'Narx', 'Status', 'Sana', 'Amallar']} emptyMessage="Safar topilmadi." isEmpty={rides.length === 0} isLoading={isLoading} errorMessage={isError ? getErrorMessage(error, 'Safarlar yuklanmadi') : undefined}>
         {rides.map((r: any) => {
           const driver = r.acceptedOffer?.driver;
-          const acceptedPrice = r.acceptedOffer?.price || r.proposedPrice;
+          const acceptedPrice = r.acceptedOffer?.offeredPrice ?? r.proposedPrice;
           const nextStatus = statusDrafts[r._id] || r.status;
           return (
             <tr key={r._id} className="hover:bg-[var(--surface-2)]/30 transition-colors align-top">

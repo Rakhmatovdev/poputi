@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDownUp, ArrowRight, Bookmark, Check, ChevronDown, CircleParking,
   LocateFixed, Map, MapPin, Mic, MicOff, Minus, Navigation, Plus, Search,
@@ -191,6 +191,32 @@ export default function RideComposer({ initialRoute }: { initialRoute?: RouteDra
   const isSaved = routes.some((route) => route.id === draftId);
   const distance = startCoords && endCoords ? calculateDistanceKm(startCoords, endCoords) : null;
   const suggestedFare = distance !== null ? calculateRecommendedPrice(distance, dropoffType) : null;
+  const { data: marketEstimate } = useQuery({
+    queryKey: [
+      'ridePriceEstimate',
+      originCity,
+      destinationCity,
+      dropoffType,
+      passengerCount,
+      startCoords?.lat,
+      startCoords?.lng,
+      endCoords?.lat,
+      endCoords?.lng,
+    ],
+    queryFn: () =>
+      rideApi.getPriceEstimate({
+        originCity,
+        destinationCity,
+        dropoffType,
+        passengerCount,
+        originLat: startCoords?.lat,
+        originLng: startCoords?.lng,
+        destLat: endCoords?.lat,
+        destLng: endCoords?.lng,
+      }),
+    enabled: originCity !== destinationCity,
+  });
+  const effectiveSuggested = marketEstimate?.recommendedPrice ?? suggestedFare?.recommended ?? null;
   const fare = Number(proposedPrice);
   const validFare = Number.isFinite(fare) && fare >= 1000;
   const sameCity = originCity === destinationCity;
@@ -367,11 +393,15 @@ export default function RideComposer({ initialRoute }: { initialRoute?: RouteDra
             </div>
           </div>
 
-          {suggestedFare && (
+          {(effectiveSuggested || marketEstimate) && (
             <button type="button" className="planner-suggestion"
-              onClick={() => setProposedPrice(String(suggestedFare.recommended))}>
+              onClick={() => setProposedPrice(String(effectiveSuggested))}>
               <Banknote size={18} aria-hidden="true" />
-              <span>{t('ridePlanner.useFare', { fare: suggestedFare.recommended.toLocaleString(i18n.language) })}</span>
+              <span>
+                {marketEstimate
+                  ? `Bozor narxi: ${marketEstimate.estimatedMin.toLocaleString(i18n.language)} – ${marketEstimate.estimatedMax.toLocaleString(i18n.language)} so'm · Tavsiya: ${marketEstimate.recommendedPrice.toLocaleString(i18n.language)}`
+                  : t('ridePlanner.useFare', { fare: effectiveSuggested!.toLocaleString(i18n.language) })}
+              </span>
               <ArrowRight size={15} aria-hidden="true" />
             </button>
           )}

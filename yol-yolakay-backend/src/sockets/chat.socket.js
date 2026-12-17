@@ -16,21 +16,45 @@ function registerChatHandlers(socket, io) {
 
   /**
    * message:send - Send a chat message in a ride room
-   * Data: { rideId, text, receiverId }
+   * Data: { rideId, text, receiverId, type?, imageUrl?, location? }
    */
-  socket.on('message:send', async ({ rideId, text, receiverId }) => {
+  socket.on('message:send', async ({ rideId, text, receiverId, type = 'text', imageUrl = null, location = null }) => {
     try {
-      if (typeof rideId !== 'string' || typeof text !== 'string' || typeof receiverId !== 'string') {
-        socket.emit('error', { message: 'rideId, text, and receiverId are required' });
+      if (typeof rideId !== 'string' || typeof receiverId !== 'string') {
+        socket.emit('error', { message: 'rideId and receiverId are required' });
         return;
       }
 
-      if (text.trim().length === 0) {
-        socket.emit('error', { message: 'Message cannot be empty' });
-        return;
+      const msgType = ['text', 'image', 'location'].includes(type) ? type : 'text';
+      let normalizedText = typeof text === 'string' ? text.trim() : '';
+      let validImageUrl = null;
+      let validLocation = undefined;
+
+      if (msgType === 'image') {
+        if (typeof imageUrl !== 'string' || !imageUrl.startsWith('/uploads/')) {
+          socket.emit('error', { message: 'Valid uploaded imageUrl is required' });
+          return;
+        }
+        validImageUrl = imageUrl;
+        if (!normalizedText) normalizedText = 'Rasm';
+      } else if (msgType === 'location') {
+        const lat = Number(location?.lat);
+        const lng = Number(location?.lng);
+        if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+          socket.emit('error', { message: 'Valid location coordinates are required' });
+          return;
+        }
+        const label = typeof location?.label === 'string' ? location.label.trim().slice(0, 200) : '';
+        validLocation = { lat, lng, label };
+        if (!normalizedText) normalizedText = label || 'Joylashuv yuborildi';
+      } else {
+        if (normalizedText.length === 0) {
+          socket.emit('error', { message: 'Message cannot be empty' });
+          return;
+        }
       }
 
-      if (text.length > 2000) {
+      if (normalizedText.length > 2000) {
         socket.emit('error', { message: 'Message too long (max 2000 characters)' });
         return;
       }
@@ -56,7 +80,10 @@ function registerChatHandlers(socket, io) {
         ride: rideId,
         sender: userId,
         receiver: receiverId,
-        text: text.trim(),
+        text: normalizedText,
+        type: msgType,
+        imageUrl: validImageUrl,
+        location: validLocation,
         isRead: false,
       });
 

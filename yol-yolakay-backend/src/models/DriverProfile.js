@@ -47,6 +47,18 @@ const driverProfileSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    licenseExpiry: {
+      type: Date,
+      default: null,
+    },
+    insuranceExpiry: {
+      type: Date,
+      default: null,
+    },
+    inspectionExpiry: {
+      type: Date,
+      default: null,
+    },
     rating: {
       type: Number,
       default: 5,

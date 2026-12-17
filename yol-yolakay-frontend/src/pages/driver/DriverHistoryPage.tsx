@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Calendar, MapPin, Navigation, UserRound, TrendingUp, Star, CheckCircle2 } from 'lucide-react';
 import { driverApi } from '../../api/driverApi';
-import Loader from '../../components/common/Loader';
+import SkeletonCard from '../../components/common/SkeletonCard';
 import Badge from '../../components/common/Badge';
 
 const DriverHistoryPage: React.FC = () => {
@@ -20,7 +20,22 @@ const DriverHistoryPage: React.FC = () => {
   });
 
   if (isLoading) {
-    return <Loader />;
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-wide text-[var(--success)]">Haydovchi</span>
+          <h2 className="font-display font-bold text-2xl text-[var(--text-primary)]">
+            Qabul qilingan safarlar tarixi
+          </h2>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <div className="h-24 rounded-2xl shimmer border border-[var(--border)]" />
+          <div className="h-24 rounded-2xl shimmer border border-[var(--border)]" />
+          <div className="h-24 rounded-2xl shimmer border border-[var(--border)]" />
+        </div>
+        <SkeletonCard variant="history" count={3} />
+      </div>
+    );
   }
 
   const rides = (historyData as any)?.data || [];

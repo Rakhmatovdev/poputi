@@ -159,7 +159,7 @@ interface MapViewProps {
 // Default center: Tashkent
 const DEFAULT_CENTER: Coordinates = { lat: 41.2995, lng: 69.2401 };
 
-export const MapView: React.FC<MapViewProps> = ({
+export const MapView: React.FC<MapViewProps> = React.memo(({
   startLocation,
   endLocation,
   driverLocation,
@@ -287,7 +287,9 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
     </div>
   );
-};
+});
+
+MapView.displayName = 'MapView';
 
 export default MapView;
 

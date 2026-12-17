@@ -26,4 +26,10 @@ router.patch('/:id/cancel', offerController.cancelOffer);
 // PATCH /api/offers/:id/reject
 router.patch('/:id/reject', offerController.rejectOffer);
 
+// PATCH /api/offers/:id/counter
+router.patch('/:id/counter', offerController.counterOffer);
+
+// PATCH /api/offers/:id/counter/respond
+router.patch('/:id/counter/respond', offerController.respondCounterOffer);
+
 module.exports = router;

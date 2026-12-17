@@ -18,6 +18,9 @@ const carProfileSchema = Joi.object({
   carNumber: Joi.string().trim().min(1).max(20).required(),
   carYear: Joi.number().integer().min(1990).max(currentYear + 1).required(),
   totalSeats: Joi.number().integer().min(1).max(8).default(4),
+  licenseExpiry: Joi.date().iso().allow(null, ''),
+  insuranceExpiry: Joi.date().iso().allow(null, ''),
+  inspectionExpiry: Joi.date().iso().allow(null, ''),
 });
 
 const carProfileUpdateSchema = Joi.object({
@@ -26,7 +29,38 @@ const carProfileUpdateSchema = Joi.object({
   carNumber: Joi.string().trim().min(1).max(20),
   carYear: Joi.number().integer().min(1990).max(currentYear + 1),
   totalSeats: Joi.number().integer().min(1).max(8),
+  licenseExpiry: Joi.date().iso().allow(null, ''),
+  insuranceExpiry: Joi.date().iso().allow(null, ''),
+  inspectionExpiry: Joi.date().iso().allow(null, ''),
 });
+
+function buildDocAlerts(profile) {
+  if (!profile) return [];
+  const now = Date.now();
+  const soonMs = 30 * 24 * 60 * 60 * 1000;
+  const fields = [
+    { key: 'licenseExpiry', label: 'Haydovchilik guvohnomasi' },
+    { key: 'insuranceExpiry', label: "Sug'urta polisi" },
+    { key: 'inspectionExpiry', label: "Texnik ko'rik" },
+  ];
+  const alerts = [];
+  for (const f of fields) {
+    const raw = profile[f.key];
+    if (!raw) continue;
+    const ms = new Date(raw).getTime() - now;
+    const daysLeft = Math.ceil(ms / (24 * 60 * 60 * 1000));
+    if (daysLeft <= 30) {
+      alerts.push({
+        key: f.key,
+        label: f.label,
+        expiryDate: raw,
+        daysLeft,
+        status: daysLeft < 0 ? 'expired' : 'expiring_soon',
+      });
+    }
+  }
+  return alerts;
+}
 
 /**
  * POST /api/drivers/register-profile
@@ -43,7 +77,16 @@ async function registerProfile(req, res, next) {
       return error(res, `Validation failed: ${messages.join('; ')}`, 400);
     }
 
-    const { carBrand, carColor, carNumber, carYear, totalSeats } = value;
+    const {
+      carBrand,
+      carColor,
+      carNumber,
+      carYear,
+      totalSeats,
+      licenseExpiry,
+      insuranceExpiry,
+      inspectionExpiry,
+    } = value;
 
     // Check if already has profile
     const existing = await DriverProfile.findOne({ user: req.user._id });
@@ -58,6 +101,9 @@ async function registerProfile(req, res, next) {
       carNumber: carNumber.toUpperCase(),
       carYear,
       totalSeats,
+      licenseExpiry: licenseExpiry || null,
+      insuranceExpiry: insuranceExpiry || null,
+      inspectionExpiry: inspectionExpiry || null,
     };
 
     // Handle file uploads
@@ -98,7 +144,16 @@ async function updateProfile(req, res, next) {
       return error(res, `Validation failed: ${messages.join('; ')}`, 400);
     }
 
-    const { carBrand, carColor, carNumber, carYear, totalSeats } = value;
+    const {
+      carBrand,
+      carColor,
+      carNumber,
+      carYear,
+      totalSeats,
+      licenseExpiry,
+      insuranceExpiry,
+      inspectionExpiry,
+    } = value;
 
     const driverProfile = await DriverProfile.findOne({ user: req.user._id });
     if (!driverProfile) {
@@ -106,24 +161,30 @@ async function updateProfile(req, res, next) {
     }
 
     const updates = {};
-    if (carBrand !== undefined) updates.carBrand = carBrand;
-    if (carColor !== undefined) updates.carColor = carColor;
-    if (carNumber !== undefined) updates.carNumber = carNumber.toUpperCase();
-    if (carYear !== undefined) updates.carYear = carYear;
-    if (totalSeats !== undefined) updates.totalSeats = totalSeats;
+    let requiresReapproval = false;
+    if (carBrand !== undefined) { updates.carBrand = carBrand; requiresReapproval = true; }
+    if (carColor !== undefined) { updates.carColor = carColor; requiresReapproval = true; }
+    if (carNumber !== undefined) { updates.carNumber = carNumber.toUpperCase(); requiresReapproval = true; }
+    if (carYear !== undefined) { updates.carYear = carYear; requiresReapproval = true; }
+    if (totalSeats !== undefined) { updates.totalSeats = totalSeats; requiresReapproval = true; }
+    if (licenseExpiry !== undefined) updates.licenseExpiry = licenseExpiry || null;
+    if (insuranceExpiry !== undefined) updates.insuranceExpiry = insuranceExpiry || null;
+    if (inspectionExpiry !== undefined) updates.inspectionExpiry = inspectionExpiry || null;
 
     // Handle file uploads
     if (req.files) {
       if (req.files.licenseImage) {
         updates.licenseImage = `/uploads/${req.files.licenseImage[0].filename}`;
+        requiresReapproval = true;
       }
       if (req.files.carImage) {
         updates.carImage = `/uploads/${req.files.carImage[0].filename}`;
+        requiresReapproval = true;
       }
     }
 
-    // Reset approval when car info changes
-    if (Object.keys(updates).length > 0) {
+    // Reset approval when car/document core info changes
+    if (requiresReapproval) {
       updates.isApproved = false;
     }
 
@@ -276,7 +337,10 @@ async function getMyProfile(req, res, next) {
     if (!driverProfile) {
       return error(res, 'Driver profile not found', 404);
     }
-    return success(res, { driverProfile }, 'Driver profile retrieved successfully');
+    return success(res, {
+      driverProfile,
+      docAlerts: buildDocAlerts(driverProfile),
+    }, 'Driver profile retrieved successfully');
   } catch (err) {
     next(err);
   }

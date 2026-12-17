@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Phone, Check, X, Star, Car, Users, MessageSquare, ShieldCheck } from 'lucide-react';
+import { Phone, Check, X, Star, Car, Users, MessageSquare, ShieldCheck, HandCoins } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Avatar from '../common/Avatar';
 import type { Offer } from '../../types';
@@ -11,6 +11,7 @@ interface OfferCardProps {
   offer: Offer;
   onAccept?: () => void;
   onReject?: () => void;
+  onCounterOffer?: (price: number, message?: string) => void;
   onOpenChat?: () => void;
   isLoading?: boolean;
   isCheapest?: boolean;
@@ -26,16 +27,20 @@ function formatPrice(price: number): string {
   return new Intl.NumberFormat('uz-UZ').format(price);
 }
 
-export const OfferCard: React.FC<OfferCardProps> = ({
+export const OfferCard: React.FC<OfferCardProps> = React.memo(({
   offer,
   onAccept,
   onReject,
+  onCounterOffer,
   onOpenChat,
   isLoading,
   isCheapest,
   rideAmenities,
 }) => {
   const { t } = useTranslation();
+  const [counterOpen, setCounterOpen] = useState(false);
+  const [counterPrice, setCounterPrice] = useState(String(Math.max(1000, offer.offeredPrice - 5000)));
+  const [counterNote, setCounterNote] = useState('');
   const driver = offer.driver;
   const rating = offer.carInfo.rating ?? offer.driverProfile?.rating;
   const isVerified = offer.driverProfile?.isApproved;
@@ -212,43 +217,132 @@ export const OfferCard: React.FC<OfferCardProps> = ({
           </p>
         )}
 
-        {/* Action buttons */}
-        {(onAccept || onReject) && offer.status === 'pending' && (
-          <div className="flex gap-3">
-            {onReject && (
-              <motion.button
-                whileTap={{ scale: 0.95 }}
-                onClick={() => { triggerHaptic(15); onReject(); }}
-                disabled={isLoading}
-                className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-2xl border border-[var(--border)] text-[var(--text-secondary)] hover:bg-rose-500/5 hover:text-rose-400 hover:border-rose-400/30 transition-all font-semibold text-sm disabled:opacity-50"
-              >
-                <X size={17} />
-                {t('offers.reject')}
-              </motion.button>
+        {offer.counterOffer && (
+          <div
+            className={`mb-4 rounded-xl px-3 py-2 text-xs border ${
+              offer.counterOffer.status === 'accepted'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
+                : offer.counterOffer.status === 'rejected'
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-500'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-500'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 font-bold">
+              <span>Qarshi taklif: {formatPrice(offer.counterOffer.price)} so&apos;m</span>
+              <span>
+                {offer.counterOffer.status === 'pending'
+                  ? 'Kutilmoqda'
+                  : offer.counterOffer.status === 'accepted'
+                    ? 'Qabul qilindi'
+                    : 'Rad etildi'}
+              </span>
+            </div>
+            {offer.counterOffer.message && (
+              <p className="mt-1 opacity-85">{offer.counterOffer.message}</p>
             )}
-            {onAccept && (
-              <motion.button
-                whileTap={{ scale: 0.96 }}
-                whileHover={{ scale: 1.01 }}
-                onClick={() => { triggerHaptic([20, 40, 20]); onAccept(); }}
-                disabled={isLoading}
-                className="flex-[2] flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-gradient-to-r from-[var(--accent)] to-[#ff8c3a] text-white font-bold shadow-lg transition-all text-sm disabled:opacity-60"
-                style={{ boxShadow: '0 8px 24px rgba(255,107,26,0.3)' }}
-              >
-                {isLoading ? (
-                  <>
-                    <svg className="animate-spin" width={18} height={18} viewBox="0 0 24 24" fill="none">
-                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeDasharray="31.4" strokeDashoffset="10" />
-                    </svg>
-                    Qabul qilinmoqda...
-                  </>
-                ) : (
-                  <>
-                    <Check size={18} />
-                    {t('offers.accept')}
-                  </>
-                )}
-              </motion.button>
+          </div>
+        )}
+
+        {/* Action buttons */}
+        {(onAccept || onReject || onCounterOffer) && offer.status === 'pending' && (
+          <div className="space-y-2.5">
+            <div className="flex gap-2.5">
+              {onReject && (
+                <motion.button
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => { triggerHaptic(15); onReject(); }}
+                  disabled={isLoading}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-3.5 rounded-2xl border border-[var(--border)] text-[var(--text-secondary)] hover:bg-rose-500/5 hover:text-rose-400 hover:border-rose-400/30 transition-all font-semibold text-sm disabled:opacity-50"
+                >
+                  <X size={16} />
+                  {t('offers.reject')}
+                </motion.button>
+              )}
+              {onCounterOffer && offer.counterOffer?.status !== 'pending' && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => setCounterOpen((v) => !v)}
+                  disabled={isLoading}
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-3.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 transition-all font-semibold text-sm disabled:opacity-50"
+                  title="Boshqa narx taklif qilish"
+                >
+                  <HandCoins size={16} />
+                  Savdo
+                </motion.button>
+              )}
+              {onAccept && (
+                <motion.button
+                  whileTap={{ scale: 0.96 }}
+                  whileHover={{ scale: 1.01 }}
+                  onClick={() => { triggerHaptic([20, 40, 20]); onAccept(); }}
+                  disabled={isLoading}
+                  className="flex-[2] flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-gradient-to-r from-[var(--accent)] to-[#ff8c3a] text-white font-bold shadow-lg transition-all text-sm disabled:opacity-60"
+                  style={{ boxShadow: '0 8px 24px rgba(255,107,26,0.3)' }}
+                >
+                  {isLoading ? (
+                    <>
+                      <svg className="animate-spin" width={18} height={18} viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeDasharray="31.4" strokeDashoffset="10" />
+                      </svg>
+                      Qabul qilinmoqda...
+                    </>
+                  ) : (
+                    <>
+                      <Check size={18} />
+                      {t('offers.accept')}
+                    </>
+                  )}
+                </motion.button>
+              )}
+            </div>
+
+            {counterOpen && onCounterOffer && (
+              <div className="p-3 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] space-y-2 animate-fade-in">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    min={1000}
+                    step={1000}
+                    value={counterPrice}
+                    onChange={(e) => setCounterPrice(e.target.value)}
+                    placeholder="Taklif narxi"
+                    className="input-base !text-xs !py-2"
+                  />
+                  <input
+                    type="text"
+                    maxLength={200}
+                    value={counterNote}
+                    onChange={(e) => setCounterNote(e.target.value)}
+                    placeholder="Izoh (ixtiyoriy)"
+                    className="input-base !text-xs !py-2"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCounterOpen(false)}
+                    className="flex-1 py-2 rounded-xl border border-[var(--border)] text-xs font-semibold text-[var(--text-secondary)]"
+                  >
+                    Bekor
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLoading || Number(counterPrice) < 1000}
+                    onClick={() => {
+                      const val = Number(counterPrice);
+                      if (Number.isFinite(val) && val >= 1000) {
+                        triggerHaptic(15);
+                        onCounterOffer(val, counterNote.trim() || undefined);
+                        setCounterOpen(false);
+                      }
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-[var(--accent)] text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    Yuborish
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         )}
@@ -272,6 +366,8 @@ export const OfferCard: React.FC<OfferCardProps> = ({
       </div>
     </motion.div>
   );
-};
+});
+
+OfferCard.displayName = 'OfferCard';
 
 export default OfferCard;

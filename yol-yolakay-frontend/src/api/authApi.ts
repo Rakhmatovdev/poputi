@@ -1,4 +1,5 @@
 import axiosClient from './axiosClient';
+import type { EmergencyContact, User } from '../types';
 
 type ApiEnvelope<T> = {
   success: boolean;
@@ -13,6 +14,7 @@ type ProfileUpdate = {
   passportSeries?: string;
   preferredLanguage?: string;
   themePreference?: string;
+  gender?: 'male' | 'female' | null;
   avatar?: File | Blob | string;
 };
 
@@ -79,6 +81,21 @@ export const authApi = {
   },
 
   getProfile: () => axiosClient.get('/users/me').then(res => payload<{ user: any }>(res).user),
+
+  updateSafetySettings: (data: {
+    emergencyContacts?: EmergencyContact[];
+    autoShareSos?: boolean;
+    gender?: 'male' | 'female' | null;
+  }) => axiosClient.put('/users/me/safety-settings', data).then(res => payload<{ user: User }>(res).user),
+
+  getBlockedUsers: () =>
+    axiosClient.get('/users/me/blocked').then(res => payload<{ blockedUsers: User[] }>(res).blockedUsers ?? []),
+
+  blockPeer: (targetUserId: string) =>
+    axiosClient.post(`/users/me/block/${targetUserId}`).then(res => payload<{ blockedUsers: User[] }>(res).blockedUsers ?? []),
+
+  unblockPeer: (targetUserId: string) =>
+    axiosClient.delete(`/users/me/block/${targetUserId}`).then(res => payload<{ blockedUsers: User[] }>(res).blockedUsers ?? []),
 
   deleteAccount: () => axiosClient.delete('/users/me').then(res => payload(res)),
 };

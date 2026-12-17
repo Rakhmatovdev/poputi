@@ -12,19 +12,30 @@ import './journey.css';
 import AndroidPush from './components/common/AndroidPush';
 import App from './App.tsx';
 import { useAuthStore } from './store/authStore';
+import {
+  attachOfflineCacheSync,
+  clearOfflineSnapshot,
+  hydrateQueryCacheFromOffline,
+} from './utils/offlineCache';
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
       refetchOnWindowFocus: false,
       retry: false,
     },
   },
 });
 
+hydrateQueryCacheFromOffline(queryClient);
+attachOfflineCacheSync(queryClient);
+
 useAuthStore.subscribe((current, previous) => {
   if (previous.user && previous.user._id !== current.user?._id) {
     queryClient.clear();
+    clearOfflineSnapshot();
   }
 });
 

@@ -4,7 +4,9 @@ const crypto = require('crypto');
 const Joi = require('joi');
 const Ride = require('../models/Ride');
 const Offer = require('../models/Offer');
+const User = require('../models/User');
 const DriverProfile = require('../models/DriverProfile');
+const notificationService = require('../services/notificationService');
 const { success, error, paginated } = require('../utils/apiResponse');
 const logger = require('../utils/logger');
 const { writeAuditLog } = require('../utils/auditLog');
@@ -222,7 +224,19 @@ async function getActiveRides(req, res, next) {
 
     const query = { status: { $in: OPEN } };
     const showFullDetails = ['admin', 'moderator'].includes(req.user.role);
-    const listing = Ride.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit);
+    if (!showFullDetails && req.user.role === 'driver') {
+      const driverUser = await User.findById(req.user._id).select('blockedUsers gender').lean();
+      const blockedByDriver = driverUser?.blockedUsers || [];
+      const blockedDriverUsers = await User.find({ blockedUsers: req.user._id }).distinct('_id');
+      const excludedPassengers = [...blockedByDriver, ...blockedDriverUsers];
+      if (excludedPassengers.length > 0) {
+        query.passenger = { $nin: excludedPassengers };
+      }
+      if (driverUser?.gender === 'male') {
+        query['amenities.femaleOnly'] = { $ne: true };
+      }
+    }
+    const listing = Ride.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean();
     if (showFullDetails) listing.populate('passenger', 'firstName lastName phoneNumber avatar');
 
     const [rides, total] = await Promise.all([
@@ -402,8 +416,9 @@ async function searchRides(req, res, next) {
  */
 async function reviewRide(req, res, next) {
   try {
-    const { rating } = req.body;
+    const { rating, comment } = req.body;
     const numRating = Number(rating);
+    const cleanComment = typeof comment === 'string' ? comment.trim().slice(0, 400) : '';
 
     if (!Number.isInteger(numRating) || numRating < 1 || numRating > 5) {
       return error(res, 'Rating must be an integer between 1 and 5', 400);
@@ -440,6 +455,7 @@ async function reviewRide(req, res, next) {
     // Update ride
     ride.isReviewed = true;
     ride.passengerRating = numRating;
+    if (cleanComment) ride.reviewComment = cleanComment;
     await ride.save();
 
     // Update driver's rolling average rating
@@ -454,7 +470,7 @@ async function reviewRide(req, res, next) {
     }
 
     logger.info(`Ride ${ride._id} reviewed by passenger ${req.user._id} with rating ${numRating}`);
-    return success(res, { rating: numRating, isReviewed: true }, 'Review submitted successfully');
+    return success(res, { rating: numRating, comment: cleanComment || null, isReviewed: true }, 'Review submitted successfully');
   } catch (err) {
     next(err);
   }
@@ -498,7 +514,7 @@ async function completeRide(req, res, next) {
 async function getRideStatus(req, res, next) {
   try {
     const ride = await Ride.findById(req.params.id)
-      .select('status acceptedOffer cancelledBy cancellationReason updatedAt')
+      .select('status acceptedOffer arrivedAt cancelledBy cancellationReason updatedAt')
       .populate({
         path: 'acceptedOffer',
         select: 'offeredPrice driver',
@@ -523,6 +539,7 @@ async function getRideStatus(req, res, next) {
 
     return success(res, {
       status: ride.status,
+      arrivedAt: ride.arrivedAt || null,
       acceptedOffer: ride.acceptedOffer,
       cancelledBy: ride.cancelledBy,
       cancellationReason: ride.cancellationReason,
@@ -588,6 +605,165 @@ async function getPublicTrackByToken(req, res, next) {
   }
 }
 
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+/**
+ * GET /api/rides/price-estimate
+ * Smart route price estimate based on historical rides + distance baseline
+ */
+async function getPriceEstimate(req, res, next) {
+  try {
+    const originLat = Number(req.query.originLat);
+    const originLng = Number(req.query.originLng);
+    const destLat = Number(req.query.destLat);
+    const destLng = Number(req.query.destLng);
+    const originCity = typeof req.query.originCity === 'string' ? req.query.originCity.trim() : '';
+    const destinationCity = typeof req.query.destinationCity === 'string' ? req.query.destinationCity.trim() : '';
+    const dropoffType = req.query.dropoffType === 'exact_address' ? 'exact_address' : 'city_center';
+    const passengerCount = Math.max(1, Math.min(8, parseInt(req.query.passengerCount, 10) || 1));
+
+    let distanceKm = null;
+    if (
+      Number.isFinite(originLat) &&
+      Number.isFinite(originLng) &&
+      Number.isFinite(destLat) &&
+      Number.isFinite(destLng) &&
+      (originLat !== 0 || originLng !== 0) &&
+      (destLat !== 0 || destLng !== 0)
+    ) {
+      distanceKm = Math.round(haversineKm(originLat, originLng, destLat, destLng));
+    }
+
+    const round5k = (val) => Math.max(10000, Math.round(val / 5000) * 5000);
+    const basePerSeat = distanceKm !== null
+      ? round5k(Math.max(15000, distanceKm * (distanceKm > 80 ? 350 : 600) + (dropoffType === 'exact_address' ? 15000 : 5000)))
+      : DEFAULT_PRICES[dropoffType];
+
+    let samplePrices = [];
+    if (originCity && destinationCity) {
+      const recent = await Ride.find({
+        originCity,
+        destinationCity,
+        status: { $in: ['accepted', 'in_progress', 'completed'] },
+        proposedPrice: { $gte: 1000 },
+      })
+        .select('proposedPrice passengerCount')
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .lean();
+
+      samplePrices = recent
+        .map((r) => Math.round((r.proposedPrice || 0) / Math.max(1, r.passengerCount || 1)))
+        .filter((p) => Number.isFinite(p) && p >= 5000)
+        .sort((a, b) => a - b);
+    }
+
+    let perSeatMin;
+    let perSeatMax;
+    let perSeatRec;
+    if (samplePrices.length >= 3) {
+      const mid = samplePrices[Math.floor(samplePrices.length / 2)];
+      perSeatRec = round5k(mid);
+      perSeatMin = round5k(Math.min(samplePrices[0], mid * 0.85));
+      perSeatMax = round5k(Math.max(samplePrices[samplePrices.length - 1], mid * 1.15));
+    } else {
+      perSeatRec = basePerSeat;
+      perSeatMin = round5k(basePerSeat * 0.8);
+      perSeatMax = round5k(basePerSeat * 1.25);
+    }
+
+    return success(res, {
+      estimate: {
+        distanceKm,
+        sampleCount: samplePrices.length,
+        recommendedPrice: perSeatRec * passengerCount,
+        estimatedMin: perSeatMin * passengerCount,
+        estimatedMax: Math.max(perSeatMax, perSeatMin + 5000) * passengerCount,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * PATCH /api/rides/:id/arrived
+ * Assigned driver marks arrived at pickup point and starts free waiting timer
+ */
+async function markArrived(req, res, next) {
+  try {
+    const ride = await Ride.findById(req.params.id).populate('acceptedOffer', 'driver');
+    if (!ride) return error(res, 'Ride not found', 404);
+    if (!ride.acceptedOffer || String(ride.acceptedOffer.driver) !== String(req.user._id)) {
+      return error(res, 'Only the assigned driver can mark arrival', 403);
+    }
+    if (ride.status !== 'accepted') {
+      return error(res, 'Arrival can only be marked for accepted rides', 409);
+    }
+
+    if (!ride.arrivedAt) {
+      ride.arrivedAt = new Date();
+      await ride.save();
+
+      const io = req.app.get('io');
+      io?.to(String(ride.passenger)).emit('ride:arrived', {
+        rideId: ride._id,
+        arrivedAt: ride.arrivedAt,
+      });
+      io?.to(`ride_${ride._id}`).emit('ride:arrived', {
+        rideId: ride._id,
+        arrivedAt: ride.arrivedAt,
+      });
+
+      await notificationService.notify(io, {
+        recipient: ride.passenger,
+        type: 'system',
+        title: 'Haydovchi yetib keldi!',
+        body: 'Haydovchi olish manziliga yetib keldi. 5 daqiqalik bepul kutish boshlandi.',
+        data: { rideId: ride._id },
+      }).catch(() => logger.error('Could not save arrival notification'));
+    }
+
+    return success(res, { arrivedAt: ride.arrivedAt }, 'Arrival recorded');
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/rides/:id/chat-image
+ * Upload an image for ride chat
+ */
+async function uploadChatImage(req, res, next) {
+  try {
+    if (!req.file) {
+      return error(res, 'Image file is required', 400);
+    }
+    const ride = await Ride.findById(req.params.id).populate('acceptedOffer', 'driver').lean();
+    if (!ride) return error(res, 'Ride not found', 404);
+
+    const isParticipant =
+      String(ride.passenger) === String(req.user._id) ||
+      (ride.acceptedOffer && String(ride.acceptedOffer.driver) === String(req.user._id));
+    if (!isParticipant) {
+      return error(res, 'Access denied', 403);
+    }
+
+    return success(res, { imageUrl: `/uploads/${req.file.filename}` }, 'Chat image uploaded', 201);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createRide,
   getActiveRide,
@@ -602,4 +778,7 @@ module.exports = {
   startRide,
   getRideStatus,
   getPublicTrackByToken,
+  getPriceEstimate,
+  markArrived,
+  uploadChatImage,
 };

@@ -4,6 +4,7 @@ const Joi = require('joi');
 const mongoose = require('mongoose');
 const Ride = require('../models/Ride');
 const Offer = require('../models/Offer');
+const User = require('../models/User');
 const SosRequest = require('../models/SosRequest');
 const { fail } = require('../services/rideLifecycle');
 const { success, error } = require('../utils/apiResponse');
@@ -78,7 +79,13 @@ async function submitSos(req, res, next) {
       if (err.code === 11000) return SosRequest.findOne({ ride: ride._id, requester: req.user._id }).sort({ createdAt: -1 });
       throw err;
     });
-    return success(res, { request });
+    const requesterUser = await User.findById(req.user._id).select('emergencyContacts autoShareSos').lean();
+    return success(res, {
+      request,
+      emergencyContacts: requesterUser?.emergencyContacts || [],
+      autoShareSos: requesterUser?.autoShareSos ?? true,
+      shareToken: ride.shareToken || null,
+    });
   } catch (err) {
     next(err);
   }

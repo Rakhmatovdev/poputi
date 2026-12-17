@@ -66,6 +66,33 @@ const userSchema = new mongoose.Schema(
       enum: ['light', 'dark', 'system'],
       default: 'system',
     },
+    gender: {
+      type: String,
+      enum: ['male', 'female', null],
+      default: null,
+    },
+    emergencyContacts: {
+      type: [
+        new mongoose.Schema(
+          {
+            name: { type: String, trim: true, maxlength: 60, required: true },
+            phoneNumber: { type: String, trim: true, maxlength: 25, required: true },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+    autoShareSos: {
+      type: Boolean,
+      default: true,
+    },
+    blockedUsers: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
   },
   {
     timestamps: true,

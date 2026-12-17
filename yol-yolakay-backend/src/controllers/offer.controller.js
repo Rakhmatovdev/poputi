@@ -6,6 +6,7 @@ const { OPEN, fail, acceptOffer: accept, declineOffer } = require('../services/r
 const { toRidePreview } = require('../services/ridePreview');
 const Offer = require('../models/Offer');
 const Ride = require('../models/Ride');
+const User = require('../models/User');
 const DriverProfile = require('../models/DriverProfile');
 const DriverTrip = require('../models/DriverTrip');
 const notificationService = require('../services/notificationService');
@@ -54,9 +55,24 @@ async function createOffer(req, res, next) {
       }
 
       // Validate ride exists and is pending/offered
-      const ride = await Ride.findById(rideId).session(session).populate('passenger', 'firstName lastName preferredLanguage');
+      const ride = await Ride.findById(rideId)
+        .session(session)
+        .populate('passenger', 'firstName lastName preferredLanguage blockedUsers');
       if (!ride) {
         fail(404, 'Ride not found');
+      }
+
+      const driverUser = await User.findById(req.user._id).select('blockedUsers gender').session(session);
+      const passengerBlockedDriver = Array.isArray(ride.passenger?.blockedUsers) &&
+        ride.passenger.blockedUsers.some((id) => String(id) === String(req.user._id));
+      const driverBlockedPassenger = Array.isArray(driverUser?.blockedUsers) &&
+        driverUser.blockedUsers.some((id) => String(id) === String(ride.passenger?._id));
+      if (passengerBlockedDriver || driverBlockedPassenger) {
+        fail(403, "Foydalanuvchi bilan o'zaro cheklov mavjud");
+      }
+
+      if (ride.amenities?.femaleOnly && driverUser?.gender === 'male') {
+        fail(403, 'Ushbu safar faqat ayol haydovchilar uchun belgilangan');
       }
 
       if (!OPEN.includes(ride.status)) {
@@ -170,7 +186,7 @@ async function createOffer(req, res, next) {
  */
 async function getOffersByRide(req, res, next) {
   try {
-    const ride = await Ride.findById(req.params.rideId);
+    const ride = await Ride.findById(req.params.rideId).select('passenger acceptedOffer').lean();
     if (!ride) {
       return error(res, 'Ride not found', 404);
     }
@@ -185,13 +201,14 @@ async function getOffersByRide(req, res, next) {
 
     const offers = await Offer.find({ ride: req.params.rideId })
       .populate('driver', 'firstName lastName phoneNumber avatar isOnline')
-      .sort({ offeredPrice: 1, createdAt: 1 });
+      .sort({ offeredPrice: 1, createdAt: 1 })
+      .lean();
 
     const visibleOffers = offers.map((offer) => {
       if (isAdmin || String(ride.acceptedOffer) === String(offer._id)) return offer;
-      const data = offer.toJSON();
-      if (data.driver) delete data.driver.phoneNumber;
-      return data;
+      if (!offer.driver) return offer;
+      const { phoneNumber: _hidden, ...driverPublic } = offer.driver;
+      return { ...offer, driver: driverPublic };
     });
     return success(res, { offers: visibleOffers }, 'Offers retrieved successfully');
   } catch (err) {
@@ -219,14 +236,15 @@ async function getMyOffers(req, res, next) {
         })
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
       Offer.countDocuments(query),
     ]);
 
     const visibleOffers = offers.map((offer) => {
       const ride = offer.ride;
       if (!ride || String(ride.acceptedOffer) === String(offer._id)) return offer;
-      return { ...offer.toJSON(), ride: toRidePreview(ride) };
+      return { ...offer, ride: toRidePreview(ride) };
     });
     return paginated(res, visibleOffers, total, page, limit, 'Driver offers retrieved');
   } catch (err) {
@@ -271,6 +289,110 @@ async function rejectOffer(req, res, next) {
   }
 }
 
+const counterOfferSchema = Joi.object({
+  offeredPrice: Joi.number().min(1000).required(),
+  message: Joi.string().trim().max(300).allow('', null),
+});
+
+async function counterOffer(req, res, next) {
+  try {
+    const { error: validationError, value } = counterOfferSchema.validate(req.body, {
+      abortEarly: false,
+      stripUnknown: true,
+    });
+    if (validationError) {
+      return error(res, validationError.details.map((d) => d.message).join('; '), 400);
+    }
+
+    const offer = await Offer.findById(req.params.id).populate('ride', 'passenger status');
+    if (!offer?.ride) return error(res, 'Offer not found', 404);
+    if (String(offer.ride.passenger) !== String(req.user._id)) {
+      return error(res, 'Only passenger can propose a counter-offer', 403);
+    }
+    if (offer.status !== 'pending' || !OPEN.includes(offer.ride.status)) {
+      return error(res, 'Counter-offer is only available on pending offers', 409);
+    }
+
+    offer.counterOffer = {
+      price: Number(value.offeredPrice),
+      message: value.message || '',
+      proposedBy: 'passenger',
+      proposedAt: new Date(),
+      status: 'pending',
+    };
+    await offer.save();
+
+    const io = req.app.get('io');
+    io?.to(String(offer.driver)).emit('offer:countered', {
+      offerId: offer._id,
+      rideId: offer.ride._id,
+      counterOffer: offer.counterOffer,
+    });
+
+    await notificationService.notify(io, {
+      recipient: offer.driver,
+      type: 'new_offer',
+      title: 'Qarshi narx taklifi',
+      body: `Yo‘lovchi ${Number(value.offeredPrice).toLocaleString()} so‘m taklif qildi`,
+      data: { rideId: offer.ride._id, offerId: offer._id },
+    }).catch(() => logger.error('Could not save counter-offer notification'));
+
+    return success(res, { offer }, 'Counter-offer sent successfully');
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function respondCounterOffer(req, res, next) {
+  try {
+    const action = req.body?.action;
+    if (!['accept', 'reject'].includes(action)) {
+      return error(res, "Action must be 'accept' or 'reject'", 400);
+    }
+
+    const offer = await Offer.findById(req.params.id).populate('ride', 'passenger status');
+    if (!offer?.ride) return error(res, 'Offer not found', 404);
+    if (String(offer.driver) !== String(req.user._id)) {
+      return error(res, 'Only the offer driver can respond to this counter-offer', 403);
+    }
+    if (offer.status !== 'pending' || !offer.counterOffer || offer.counterOffer.status !== 'pending') {
+      return error(res, 'No active counter-offer found', 409);
+    }
+
+    if (action === 'accept') {
+      offer.offeredPrice = offer.counterOffer.price;
+      offer.counterOffer.status = 'accepted';
+    } else {
+      offer.counterOffer.status = 'rejected';
+    }
+    await offer.save();
+
+    const io = req.app.get('io');
+    io?.to(String(offer.ride.passenger)).emit('offer:counter_responded', {
+      offerId: offer._id,
+      rideId: offer.ride._id,
+      action,
+      offeredPrice: offer.offeredPrice,
+      counterOffer: offer.counterOffer,
+    });
+
+    await notificationService.notify(io, {
+      recipient: offer.ride.passenger,
+      type: action === 'accept' ? 'offer_accepted' : 'system',
+      title: action === 'accept' ? 'Qarshi narx qabul qilindi!' : 'Qarshi narx rad etildi',
+      body:
+        action === 'accept'
+          ? `Haydovchi ${offer.offeredPrice.toLocaleString()} so‘mga rozi bo‘ldi`
+          : 'Haydovchi qarshi narx taklifini rad etdi',
+      data: { rideId: offer.ride._id, offerId: offer._id },
+    }).catch(() => logger.error('Could not save counter-offer response notification'));
+
+    return success(res, { offer }, 'Counter-offer updated');
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createOffer,
   getOffersByRide,
@@ -278,4 +400,6 @@ module.exports = {
   cancelOffer,
   acceptOffer,
   rejectOffer,
+  counterOffer,
+  respondCounterOffer,
 };

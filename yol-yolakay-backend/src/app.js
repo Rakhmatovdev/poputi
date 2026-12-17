@@ -81,7 +81,13 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 // ========== Static Files ==========
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+app.use(
+  '/uploads',
+  express.static(path.join(process.cwd(), 'uploads'), {
+    maxAge: '7d',
+    immutable: true,
+  })
+);
 
 // ========== Rate Limiting ==========
 app.use('/api', generalRateLimiter);

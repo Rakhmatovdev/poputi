@@ -56,6 +56,11 @@ const driverTripSchema = new mongoose.Schema(
       enum: ['scheduled', 'full', 'completed', 'cancelled'],
       default: 'scheduled',
     },
+    recurrence: {
+      enabled: { type: Boolean, default: false },
+      daysOfWeek: [{ type: Number, min: 0, max: 6 }],
+      seriesId: { type: String, default: null },
+    },
   },
   {
     timestamps: true,

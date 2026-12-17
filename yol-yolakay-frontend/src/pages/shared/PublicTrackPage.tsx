@@ -1,7 +1,7 @@
 import React from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Car, Clock, MapPin, Navigation, ShieldCheck } from 'lucide-react';
+import { Car, Clock, MapPin, Navigation, RefreshCw, ShieldCheck } from 'lucide-react';
 import { rideApi } from '../../api/rideApi';
 import MapView from '../../components/map/MapView';
 import Loader from '../../components/common/Loader';
@@ -18,7 +18,7 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
 const PublicTrackPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
 
-  const { data: track, isLoading, isError } = useQuery({
+  const { data: track, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ['publicTrack', token],
     queryFn: () => rideApi.getPublicTrack(token!),
     enabled: Boolean(token),
@@ -103,6 +103,18 @@ const PublicTrackPage: React.FC = () => {
       </div>
 
       <section className="p-4 bg-[var(--surface-1)] border-t border-[var(--border)] max-w-lg w-full mx-auto space-y-3">
+        {(track.rideType === 'parcel' || track.scheduledAt) && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] font-bold">
+              {track.rideType === 'parcel' ? '📦 Pochta jo‘natmasi' : '👥 Yo‘lovchi safari'}
+            </span>
+            {track.scheduledAt && (
+              <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)] font-semibold">
+                📅 {new Date(track.scheduledAt).toLocaleString('uz-UZ', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
+          </div>
+        )}
         <div className="space-y-2">
           <div className="flex items-start gap-2.5">
             <Navigation size={15} className="text-emerald-500 mt-0.5 shrink-0" />
@@ -134,9 +146,20 @@ const PublicTrackPage: React.FC = () => {
           </div>
         )}
 
-        <p className="text-[10px] text-[var(--text-secondary)] flex items-center gap-1 justify-center">
-          <Clock size={11} /> Oxirgi yangilanish: {new Date(track.updatedAt).toLocaleTimeString('uz-UZ')} (har 10 soniyada yangilanadi)
-        </p>
+        <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--text-secondary)]">
+          <span className="flex items-center gap-1">
+            <Clock size={11} /> Yangilandi: {new Date(track.updatedAt).toLocaleTimeString('uz-UZ')} (har 10s)
+          </span>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-primary)] font-bold hover:border-[var(--accent)]/40 disabled:opacity-50"
+          >
+            <RefreshCw size={11} className={isFetching ? 'animate-spin' : ''} />
+            Yangilash
+          </button>
+        </div>
       </section>
     </div>
   );

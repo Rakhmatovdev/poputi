@@ -82,6 +82,15 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
 
     nextSocket.on('offer:new', refreshOffers);
     nextSocket.on('offer:cancelled', refreshOffers);
+    nextSocket.on('offer:countered', (event: { rideId: string }) => {
+      refreshOffers(event);
+      void queryClient.invalidateQueries({ queryKey: ['myAcceptedOffers'] });
+    });
+    nextSocket.on('offer:counter_responded', refreshOffers);
+    nextSocket.on('ride:arrived', (event: { rideId: string }) => {
+      refreshRide(event);
+      void queryClient.invalidateQueries({ queryKey: ['myAcceptedOffers'] });
+    });
     nextSocket.on('ride:status_updated', refreshRide);
     nextSocket.on('ride:closed', refreshOffers);
     nextSocket.on('ride:completed', (event: { rideId: string }) => {

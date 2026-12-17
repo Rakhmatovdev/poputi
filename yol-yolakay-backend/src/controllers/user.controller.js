@@ -65,12 +65,13 @@ async function completeProfile(req, res, next) {
  */
 async function updateProfile(req, res, next) {
   try {
-    const allowedFields = ['firstName', 'lastName', 'fcmToken'];
+    const allowedFields = ['firstName', 'lastName', 'fcmToken', 'gender'];
     const updates = {};
 
     allowedFields.forEach((field) => {
       if (req.body[field] !== undefined) {
-        updates[field] = req.body[field];
+        if (field === 'gender' && !['male', 'female', null, ''].includes(req.body[field])) return;
+        updates[field] = req.body[field] === '' ? null : req.body[field];
       }
     });
 
@@ -377,12 +378,118 @@ async function updateUserAdmin(req, res, next) {
     next(err);
   }
 }
+async function updateSafetySettings(req, res, next) {
+  try {
+    const { emergencyContacts, autoShareSos, gender } = req.body || {};
+    const updates = {};
+
+    if (emergencyContacts !== undefined) {
+      if (!Array.isArray(emergencyContacts) || emergencyContacts.length > 3) {
+        return error(res, 'Maximum 3 emergency contacts allowed', 400);
+      }
+      const cleaned = [];
+      for (const item of emergencyContacts) {
+        const name = typeof item?.name === 'string' ? item.name.trim().slice(0, 60) : '';
+        const phoneNumber = typeof item?.phoneNumber === 'string' ? item.phoneNumber.trim().slice(0, 25) : '';
+        if (!name || !/^\+?\d{7,15}$/.test(phoneNumber.replace(/[\s()-]/g, ''))) {
+          return error(res, 'Each contact must include valid name and phone number', 400);
+        }
+        cleaned.push({ name, phoneNumber });
+      }
+      updates.emergencyContacts = cleaned;
+    }
+
+    if (autoShareSos !== undefined) {
+      updates.autoShareSos = Boolean(autoShareSos);
+    }
+
+    if (gender !== undefined) {
+      if (!['male', 'female', null, ''].includes(gender)) {
+        return error(res, 'Invalid gender value', 400);
+      }
+      updates.gender = gender === '' ? null : gender;
+    }
+
+    const user = await User.findByIdAndUpdate(req.user._id, updates, {
+      new: true,
+      runValidators: true,
+    }).select('-passportSeries');
+
+    return success(res, { user }, 'Safety settings updated successfully');
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getBlockedUsers(req, res, next) {
+  try {
+    const user = await User.findById(req.user._id)
+      .select('blockedUsers')
+      .populate('blockedUsers', 'firstName lastName phoneNumber avatar role');
+    return success(res, { blockedUsers: user?.blockedUsers || [] });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function blockPeer(req, res, next) {
+  try {
+    const { targetUserId } = req.params;
+    if (!mongoose.isValidObjectId(targetUserId)) {
+      return error(res, 'Invalid user id', 400);
+    }
+    if (String(targetUserId) === String(req.user._id)) {
+      return error(res, 'Cannot block yourself', 400);
+    }
+    const targetExists = await User.exists({ _id: targetUserId });
+    if (!targetExists) {
+      return error(res, 'User not found', 404);
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { $addToSet: { blockedUsers: targetUserId } },
+      { new: true }
+    )
+      .select('blockedUsers')
+      .populate('blockedUsers', 'firstName lastName phoneNumber avatar role');
+
+    return success(res, { blockedUsers: user?.blockedUsers || [] }, 'User blocked');
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function unblockPeer(req, res, next) {
+  try {
+    const { targetUserId } = req.params;
+    if (!mongoose.isValidObjectId(targetUserId)) {
+      return error(res, 'Invalid user id', 400);
+    }
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { $pull: { blockedUsers: targetUserId } },
+      { new: true }
+    )
+      .select('blockedUsers')
+      .populate('blockedUsers', 'firstName lastName phoneNumber avatar role');
+
+    return success(res, { blockedUsers: user?.blockedUsers || [] }, 'User unblocked');
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getMe,
   completeProfile,
   updateProfile,
   updateLanguage,
   updateTheme,
+  updateSafetySettings,
+  getBlockedUsers,
+  blockPeer,
+  unblockPeer,
   deleteMyAccount,
   getUserById,
   getAllUsers,

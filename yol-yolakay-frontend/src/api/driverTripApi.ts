@@ -12,6 +12,16 @@ export type CreateDriverTripInput = {
   pricePerSeat: number;
   exactAddressAvailable: boolean;
   notes?: string;
+  amenities?: {
+    ac?: boolean;
+    luggage?: boolean;
+    femaleOnly?: boolean;
+    nonSmoking?: boolean;
+  };
+  recurrence?: {
+    enabled: boolean;
+    daysOfWeek: number[];
+  };
 };
 
 export type PublicDriverTrip = DriverTrip & {
@@ -37,7 +47,7 @@ export type PublicDriverTrip = DriverTrip & {
 
 export const driverTripApi = {
   create: (data: CreateDriverTripInput) =>
-    axiosClient.post('/driver-trips', data).then((res) => payload<{ trip: DriverTrip }>(res).trip),
+    axiosClient.post('/driver-trips', data).then((res) => payload<{ trip: DriverTrip; createdCount?: number }>(res).trip),
 
   getMyTrips: () =>
     axiosClient.get('/driver-trips/my').then((res) => payload<{ trips: DriverTrip[] }>(res).trips ?? []),
@@ -46,6 +56,17 @@ export const driverTripApi = {
     axiosClient
       .get('/driver-trips/' + id + '/matches')
       .then((res) => payload<{ trip: DriverTrip; rides: RidePreview[] }>(res)),
+
+  getBookings: (id: string) =>
+    axiosClient
+      .get('/driver-trips/' + id + '/bookings')
+      .then((res) => payload<{
+        trip: DriverTrip;
+        bookings: Array<{ offerId: string; offeredPrice: number; seats: number; ride: any }>;
+      }>(res)),
+
+  complete: (id: string) =>
+    axiosClient.patch('/driver-trips/' + id + '/complete').then((res) => payload<{ trip: DriverTrip }>(res).trip),
 
   cancel: (id: string) =>
     axiosClient.patch('/driver-trips/' + id + '/cancel').then((res) => payload<{ trip: DriverTrip }>(res).trip),
@@ -56,6 +77,7 @@ export const driverTripApi = {
     date?: string;
     maxPrice?: number;
     minSeats?: number;
+    femaleOnly?: boolean;
   }) =>
     axiosClient
       .get('/driver-trips/public', { params })

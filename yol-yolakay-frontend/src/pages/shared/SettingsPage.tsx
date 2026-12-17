@@ -1,17 +1,87 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Globe, Palette, Info, Volume2, VolumeX, Smartphone, Home, Briefcase, Save } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Globe, Palette, Info, Volume2, VolumeX, Smartphone, Home, Briefcase, Save,
+  ShieldCheck, UserPlus, Trash2, ShieldBan,
+} from 'lucide-react';
 import LanguageSwitcher from '../../components/common/LanguageSwitcher';
 import ThemeSwitcher from '../../components/common/ThemeSwitcher';
 import Button from '../../components/common/Button';
 import { useToast } from '../../components/common/useToast';
 import { triggerHaptic } from '../../hooks/useHaptic';
 import useSoundNotification from '../../hooks/useSoundNotification';
+import { authApi } from '../../api/authApi';
+import { useAuthStore } from '../../store/authStore';
+import type { EmergencyContact } from '../../types';
 
 const SettingsPage: React.FC = () => {
   const { t } = useTranslation();
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
   const { playNewOfferSound } = useSoundNotification();
+  const { user, updateUser } = useAuthStore();
+
+  const [contacts, setContacts] = useState<EmergencyContact[]>(() => user?.emergencyContacts ?? []);
+  const [autoShareSos, setAutoShareSos] = useState<boolean>(() => user?.autoShareSos ?? true);
+  const [contactName, setContactName] = useState('');
+  const [contactPhone, setContactPhone] = useState('+998');
+
+  useEffect(() => {
+    if (user?.emergencyContacts) setContacts(user.emergencyContacts);
+    if (typeof user?.autoShareSos === 'boolean') setAutoShareSos(user.autoShareSos);
+  }, [user?.emergencyContacts, user?.autoShareSos]);
+
+  const { data: blockedUsers = [] } = useQuery({
+    queryKey: ['blockedUsers'],
+    queryFn: authApi.getBlockedUsers,
+  });
+
+  const saveSafetyMutation = useMutation({
+    mutationFn: authApi.updateSafetySettings,
+    onSuccess: (updated) => {
+      updateUser({
+        emergencyContacts: updated.emergencyContacts,
+        autoShareSos: updated.autoShareSos,
+      });
+      showToast('Xavfsizlik sozlamalari saqlandi', 'success');
+    },
+    onError: (err: unknown) =>
+      showToast((err as any)?.response?.data?.message || 'Saqlashda xatolik', 'error'),
+  });
+
+  const unblockMutation = useMutation({
+    mutationFn: authApi.unblockPeer,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['blockedUsers'] });
+      showToast("Foydalanuvchi blokdan chiqarildi", 'info');
+    },
+  });
+
+  const handleAddContact = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = contactName.trim();
+    const cleanPhone = contactPhone.trim();
+    if (!cleanName || cleanPhone.replace(/[\s()-]/g, '').length < 9) {
+      showToast('Ism va to‘g‘ri telefon raqamini kiriting', 'error');
+      return;
+    }
+    if (contacts.length >= 3) {
+      showToast('Maksimum 3 ta ishonchli kontakt qo‘shish mumkin', 'error');
+      return;
+    }
+    const next = [...contacts, { name: cleanName, phoneNumber: cleanPhone }];
+    setContacts(next);
+    setContactName('');
+    setContactPhone('+998');
+    saveSafetyMutation.mutate({ emergencyContacts: next, autoShareSos });
+  };
+
+  const handleRemoveContact = (idx: number) => {
+    const next = contacts.filter((_, i) => i !== idx);
+    setContacts(next);
+    saveSafetyMutation.mutate({ emergencyContacts: next, autoShareSos });
+  };
 
   const [soundEnabled, setSoundEnabled] = useState(
     () => localStorage.getItem('pref_sound_enabled') !== 'false'
@@ -141,6 +211,117 @@ const SettingsPage: React.FC = () => {
           Manzillarni saqlash
         </Button>
       </form>
+
+      {/* Emergency / Trusted Contacts */}
+      <div className="p-5 bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-2">
+            <ShieldCheck size={16} className="text-emerald-500" />
+            Ishonchli kontaktlar ({contacts.length}/3)
+          </h3>
+          <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoShareSos}
+              onChange={(e) => {
+                const nextVal = e.target.checked;
+                setAutoShareSos(nextVal);
+                saveSafetyMutation.mutate({ autoShareSos: nextVal });
+              }}
+              className="accent-amber-500"
+            />
+            SOS da ulashish
+          </label>
+        </div>
+        <p className="text-[11px] text-[var(--text-secondary)]">
+          Safar boshlanganda yoki SOS bosilganda jonli kuzatish havolasini tezkor yuborish uchun yaqin insonlaringizni qo&apos;shing.
+        </p>
+
+        {contacts.length > 0 && (
+          <div className="space-y-2">
+            {contacts.map((c, idx) => (
+              <div key={`${c.phoneNumber}-${idx}`} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">{c.name}</p>
+                  <p className="text-[11px] font-mono text-[var(--text-secondary)]">{c.phoneNumber}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveContact(idx)}
+                  className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10"
+                  aria-label="Kontaktni o'chirish"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {contacts.length < 3 && (
+          <form onSubmit={handleAddContact} className="space-y-2 pt-1">
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Ism (masalan: Akam)"
+                value={contactName}
+                onChange={(e) => setContactName(e.target.value)}
+                className="input-base !text-xs !py-2"
+              />
+              <input
+                type="tel"
+                placeholder="+998901234567"
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
+                className="input-base !text-xs !py-2 font-mono"
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              fullWidth
+              loading={saveSafetyMutation.isPending}
+              leftIcon={<UserPlus size={14} />}
+            >
+              Kontakt qo&apos;shish
+            </Button>
+          </form>
+        )}
+      </div>
+
+      {/* Blocked Users */}
+      <div className="p-5 bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl space-y-3">
+        <h3 className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-2">
+          <ShieldBan size={16} className="text-rose-500" />
+          Qora ro&apos;yxat ({blockedUsers.length})
+        </h3>
+        {blockedUsers.length === 0 ? (
+          <p className="text-xs text-[var(--text-secondary)]">Hozircha bloklangan foydalanuvchilar yo&apos;q.</p>
+        ) : (
+          <div className="space-y-2">
+            {blockedUsers.map((u) => (
+              <div key={u._id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate">
+                    {[u.firstName, u.lastName].filter(Boolean).join(' ') || 'Foydalanuvchi'}
+                  </p>
+                  <p className="text-[10px] uppercase text-[var(--text-secondary)]">{u.role}</p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  loading={unblockMutation.isPending}
+                  onClick={() => unblockMutation.mutate(u._id)}
+                >
+                  Chiqarish
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Info Section */}
       <div className="p-4 bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl space-y-1.5 text-center">

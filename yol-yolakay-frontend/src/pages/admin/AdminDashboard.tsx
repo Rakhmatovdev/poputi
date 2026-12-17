@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Users, Car, Map, CheckCircle2, Clock, Radio } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar } from 'recharts';
 import { adminApi } from '../../api/adminApi';
-import Loader from '../../components/common/Loader';
+import SkeletonCard from '../../components/common/SkeletonCard';
 import AdminPage from '../../components/admin/AdminPage';
 import AdminStatCard from '../../components/admin/AdminStatCard';
 import SosInbox from '../../components/admin/SosInbox';
@@ -45,7 +45,19 @@ const AdminDashboard: React.FC = () => {
   ]), [stats]);
 
   if (isLoading) {
-    return <Loader />;
+    return (
+      <AdminPage
+        title={t('admin.dashboard.title')}
+        subtitle="Platforma holati, online faollik va asosiy operatsion ko'rsatkichlar."
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-4">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="h-28 rounded-2xl border border-[var(--border)] shimmer" />
+          ))}
+        </div>
+        <SkeletonCard variant="history" count={2} />
+      </AdminPage>
+    );
   }
 
   return (

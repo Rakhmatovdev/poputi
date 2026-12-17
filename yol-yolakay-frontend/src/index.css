@@ -119,12 +119,11 @@ body {
     background: linear-gradient(
       90deg,
       var(--surface-1) 0%,
-      var(--surface-2) 45%,
-      color-mix(in srgb, var(--surface-2) 80%, var(--accent) 5%) 55%,
+      color-mix(in srgb, var(--surface-2) 88%, var(--accent) 12%) 50%,
       var(--surface-1) 100%
     );
-    background-size: 400% 100%;
-    animation: shimmer 2.2s ease-in-out infinite;
+    background-size: 200% 100%;
+    animation: shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   }
 
   /* Card styles */
@@ -221,8 +220,8 @@ body {
 
 /* ===== ANIMATIONS ===== */
 @keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
 }
 
 @keyframes float {
@@ -325,23 +324,6 @@ body {
 .animate-typing-2 { animation: typing-bounce 1.2s ease-in-out 0.2s infinite; }
 .animate-typing-3 { animation: typing-bounce 1.2s ease-in-out 0.4s infinite; }
 
-@keyframes ripple {
-  0% { transform: scale(0); opacity: 0.8; }
-  100% { transform: scale(2.5); opacity: 0; }
-}
-
-@keyframes slide-up {
-  from { transform: translateY(20px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-@keyframes bounce-in {
-  0% { transform: scale(0.3); opacity: 0; }
-  50% { transform: scale(1.05); }
-  70% { transform: scale(0.9); }
-  100% { transform: scale(1); opacity: 1; }
-}
-
 @keyframes radar-ping {
   0% { transform: scale(1); opacity: 0.8; }
   100% { transform: scale(3); opacity: 0; }
@@ -349,25 +331,6 @@ body {
 
 .animate-radar {
   animation: radar-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
-}
-
-.animate-slide-up { animation: slide-up 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94) both; }
-.animate-bounce-in { animation: bounce-in 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) both; }
-
-/* Press feedback micro-interaction */
-.press-feedback {
-  transition: transform 0.1s ease, opacity 0.1s ease;
-}
-.press-feedback:active {
-  transform: scale(0.96);
-  opacity: 0.85;
-}
-
-/* Focus ring for accessibility */
-.focus-ring:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 8px;
 }
 
 /* ===== SEMANTIC STATUS CSS VARIABLES ===== */

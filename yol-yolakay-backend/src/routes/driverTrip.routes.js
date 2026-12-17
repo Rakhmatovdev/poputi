@@ -19,6 +19,8 @@ router.use(requireRole('driver'));
 router.post('/', driverTripController.createTrip);
 router.get('/my', driverTripController.getMyTrips);
 router.get('/:id/matches', driverTripController.getMatchingRides);
+router.get('/:id/bookings', driverTripController.getTripBookings);
+router.patch('/:id/complete', driverTripController.completeTrip);
 router.patch('/:id/cancel', driverTripController.cancelTrip);
 
 module.exports = router;

@@ -1,9 +1,30 @@
 'use strict';
 
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const multer = require('multer');
+const { v4: uuidv4 } = require('uuid');
 const router = express.Router();
 const rideController = require('../controllers/ride.controller');
 const support = require('../controllers/rideSupport.controller');
+
+const chatUploadDir = path.join(process.cwd(), 'uploads');
+fs.mkdirSync(chatUploadDir, { recursive: true });
+const chatUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, chatUploadDir),
+    filename: (req, file, cb) => cb(null, `chat_${uuidv4()}${path.extname(file.originalname)}`),
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = /jpeg|jpg|png|webp/;
+    const validExt = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+    const validMime = allowedTypes.test(file.mimetype);
+    if (validExt && validMime) return cb(null, true);
+    cb(new Error('Only image files (jpeg, jpg, png, webp) are allowed'));
+  },
+});
 const authenticate = require('../middlewares/auth.middleware');
 const { requirePermissionOrRole, requireRole } = require('../middlewares/role.middleware');
 
@@ -15,6 +36,9 @@ router.use(authenticate);
 
 // GET /api/rides/active (must be before /:id)
 router.get('/active', rideController.getActiveRide);
+
+// GET /api/rides/price-estimate
+router.get('/price-estimate', rideController.getPriceEstimate);
 
 // GET /api/rides/history
 router.get('/history', rideController.getRideHistory);
@@ -42,6 +66,12 @@ router.post('/:id/review', rideController.reviewRide);
 
 // PATCH /api/rides/:id/start
 router.patch('/:id/start', requireRole('driver'), rideController.startRide);
+
+// PATCH /api/rides/:id/arrived
+router.patch('/:id/arrived', requireRole('driver'), rideController.markArrived);
+
+// POST /api/rides/:id/chat-image
+router.post('/:id/chat-image', chatUpload.single('image'), rideController.uploadChatImage);
 
 // PATCH /api/rides/:id/complete
 router.patch('/:id/complete', rideController.completeRide);

@@ -71,13 +71,50 @@ export const rideApi = {
   getActiveRides: (params?: { page?: number; limit?: number }) =>
     axiosClient.get<unknown, Pick<PaginatedResponse<RidePreview>, 'data'>>('/rides/active-list', { params }),
 
-  reviewRide: (rideId: string, rating: number) =>
-    axiosClient.post(`/rides/${rideId}/review`, { rating }).then(res => payload<{ rating: number; isReviewed: boolean }>(res)),
+  reviewRide: (rideId: string, rating: number, comment?: string) =>
+    axiosClient
+      .post(`/rides/${rideId}/review`, { rating, ...(comment ? { comment } : {}) })
+      .then(res => payload<{ rating: number; comment?: string | null; isReviewed: boolean }>(res)),
 
   startRide: (id: string) => axiosClient.patch(`/rides/${id}/start`),
 
   completeRide: (rideId: string) =>
     axiosClient.patch(`/rides/${rideId}/complete`).then(res => payload<{ ride: any }>(res).ride),
+
+  markArrived: (rideId: string) =>
+    axiosClient.patch(`/rides/${rideId}/arrived`).then(res => payload<{ arrivedAt: string }>(res)),
+
+  getPriceEstimate: (params: {
+    originLat?: number;
+    originLng?: number;
+    destLat?: number;
+    destLng?: number;
+    originCity?: string;
+    destinationCity?: string;
+    dropoffType?: 'city_center' | 'exact_address';
+    passengerCount?: number;
+  }) =>
+    axiosClient
+      .get('/rides/price-estimate', { params })
+      .then(res =>
+        payload<{
+          estimate: {
+            distanceKm: number | null;
+            sampleCount: number;
+            recommendedPrice: number;
+            estimatedMin: number;
+            estimatedMax: number;
+          };
+        }>(res).estimate
+      ),
+
+  uploadChatImage: (rideId: string, file: File) => {
+    const formData = new FormData();
+    formData.append('image', file);
+    return axiosClient
+      .post(`/rides/${rideId}/chat-image`, formData)
+      .then(res => payload<{ imageUrl: string }>(res).imageUrl);
+  },
 
   getPublicTrack: (token: string) =>
     axiosClient.get(`/rides/public/track/${token}`).then(res => payload<{ track: any }>(res).track),

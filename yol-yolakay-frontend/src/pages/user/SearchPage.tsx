@@ -43,15 +43,17 @@ export default function SearchPage() {
   const [destinationCity, setDestinationCity] = useState('');
   const [tripDate, setTripDate] = useState('');
   const [seatsNeeded, setSeatsNeeded] = useState(1);
+  const [femaleOnly, setFemaleOnly] = useState(false);
 
   const publicTripsQuery = useQuery({
-    queryKey: ['publicDriverTrips', originCity, destinationCity, tripDate, seatsNeeded],
+    queryKey: ['publicDriverTrips', originCity, destinationCity, tripDate, seatsNeeded, femaleOnly],
     queryFn: () =>
       driverTripApi.searchPublic({
         originCity: originCity || undefined,
         destinationCity: destinationCity || undefined,
         date: tripDate || undefined,
         minSeats: seatsNeeded,
+        femaleOnly: femaleOnly || undefined,
       }),
     enabled: activeTab === 'trips',
   });
@@ -201,7 +203,17 @@ export default function SearchPage() {
               </label>
             </div>
 
-            {(originCity || destinationCity || tripDate || seatsNeeded > 1) && (
+            <label className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] cursor-pointer text-xs font-semibold">
+              <span>👩 Faqat ayol haydovchi / hamrohlar</span>
+              <input
+                type="checkbox"
+                checked={femaleOnly}
+                onChange={(e) => setFemaleOnly(e.target.checked)}
+                className="h-4 w-4 accent-amber-500"
+              />
+            </label>
+
+            {(originCity || destinationCity || tripDate || seatsNeeded > 1 || femaleOnly) && (
               <Button
                 type="button"
                 variant="ghost"
@@ -211,6 +223,7 @@ export default function SearchPage() {
                   setDestinationCity('');
                   setTripDate('');
                   setSeatsNeeded(1);
+                  setFemaleOnly(false);
                 }}
               >
                 Filtrlarni tozalash

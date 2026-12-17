@@ -21,6 +21,10 @@ const rideSchema = new mongoose.Schema(
   {
     firstOfferAt: Date,
     acceptedAt: Date,
+    arrivedAt: {
+      type: Date,
+      default: null,
+    },
     cashPayment: {
       type: new mongoose.Schema({
         amount: { type: Number, required: true },
@@ -153,6 +157,12 @@ const rideSchema = new mongoose.Schema(
       max: 5,
       default: null,
     },
+    reviewComment: {
+      type: String,
+      trim: true,
+      maxlength: 400,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -166,7 +176,7 @@ rideSchema.index({ 'endPoint.location': '2dsphere' });
 
 // Additional indexes
 rideSchema.index({ passenger: 1, status: 1, createdAt: -1, _id: -1 });
-rideSchema.index({ status: 1 });
+rideSchema.index({ status: 1, updatedAt: -1 });
 rideSchema.index({ originCity: 1, destinationCity: 1, status: 1 });
 rideSchema.index({ createdAt: -1 });
 

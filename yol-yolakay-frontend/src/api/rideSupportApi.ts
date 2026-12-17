@@ -25,8 +25,22 @@ export const rideSupportApi = {
     return result.data.request;
   },
   sendSos: async (rideId: string, location?: Coordinates) => {
-    const result = await axiosClient.post(`/rides/${rideId}/sos`, { location }) as unknown as Response<{ request: SosRequest }>;
+    const result = await axiosClient.post(`/rides/${rideId}/sos`, { location }) as unknown as Response<{
+      request: SosRequest;
+      emergencyContacts?: Array<{ name: string; phoneNumber: string }>;
+      autoShareSos?: boolean;
+      shareToken?: string | null;
+    }>;
     return result.data.request;
+  },
+  sendSosDetailed: async (rideId: string, location?: Coordinates) => {
+    const result = await axiosClient.post(`/rides/${rideId}/sos`, { location }) as unknown as Response<{
+      request: SosRequest;
+      emergencyContacts?: Array<{ name: string; phoneNumber: string }>;
+      autoShareSos?: boolean;
+      shareToken?: string | null;
+    }>;
+    return result.data;
   },
   listSos: async () => {
     const result = await axiosClient.get('/admin/sos') as unknown as Response<{ requests: AdminSosRequest[] }>;

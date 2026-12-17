@@ -1,11 +1,20 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Send, X, MessageSquare, CheckCheck, User as UserIcon } from 'lucide-react';
+import { Send, X, MessageSquare, CheckCheck, User as UserIcon, Image as ImageIcon, MapPin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSocket } from '../../context/SocketContext';
 import { useAuthStore } from '../../store/authStore';
 import { triggerHaptic } from '../../hooks/useHaptic';
+import { rideApi } from '../../api/rideApi';
+import { useToast } from './useToast';
 import type { Message, User } from '../../types';
+
+function resolveMediaUrl(filePath?: string | null) {
+  if (!filePath) return null;
+  if (filePath.startsWith('http')) return filePath;
+  const base = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
+  return `${base}${filePath.startsWith('/') ? '' : '/'}${filePath}`;
+}
 
 interface ChatModalProps {
   isOpen: boolean;
@@ -34,10 +43,14 @@ export const ChatModal: React.FC<ChatModalProps> = ({
   recipientUser,
 }) => {
   const { t } = useTranslation();
+  const { showToast } = useToast();
   const { socket, isConnected } = useSocket();
   const currentUserId = useAuthStore((s) => s.user?._id);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputMessage, setInputMessage] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [sendingLocation, setSendingLocation] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [isChatReady, setIsChatReady] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
@@ -154,6 +167,52 @@ export const ChatModal: React.FC<ChatModalProps> = ({
     setInputMessage('');
   };
 
+  const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !socket?.connected || !isChatReady || !recipientUser?._id) return;
+    setUploadingImage(true);
+    try {
+      const imageUrl = await rideApi.uploadChatImage(rideId, file);
+      socket.emit('message:send', {
+        rideId,
+        receiverId: recipientUser._id,
+        type: 'image',
+        imageUrl,
+        text: 'Rasm',
+      });
+    } catch {
+      showToast('Rasm yuklanmadi', 'error');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleSendLocation = () => {
+    if (!navigator.geolocation || !socket?.connected || !isChatReady || !recipientUser?._id) {
+      showToast('Joylashuvni aniqlab bo‘lmadi', 'error');
+      return;
+    }
+    setSendingLocation(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        socket.emit('message:send', {
+          rideId,
+          receiverId: recipientUser._id,
+          type: 'location',
+          location: { lat: pos.coords.latitude, lng: pos.coords.longitude, label: 'Mening joylashuvim' },
+          text: 'Joylashuv yuborildi',
+        });
+        setSendingLocation(false);
+      },
+      () => {
+        setSendingLocation(false);
+        showToast('GPS ruxsati berilmagan', 'error');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
   if (!isOpen) return null;
 
   const recipientName = recipientUser
@@ -214,7 +273,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gradient-to-b from-transparent to-[var(--surface-2)]/30">
             {messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center text-[var(--text-secondary)] space-y-2 py-8">
-                <MessageSquare size={36} className="text-[var(--text-secondary)]/40 animate-bounce" />
+                <MessageSquare size={36} className="text-[var(--text-secondary)]/45 animate-float" />
                 <p className="text-sm font-medium">Suhbatni boshlang</p>
                 <p className="text-xs opacity-75">Safar va manzil tafsilotlarini kelishib oling.</p>
               </div>
@@ -233,7 +292,32 @@ export const ChatModal: React.FC<ChatModalProps> = ({
                           : 'bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-primary)] rounded-bl-none'
                       }`}
                     >
-                      <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                      {msg.type === 'image' && msg.imageUrl ? (
+                        <a
+                          href={resolveMediaUrl(msg.imageUrl) || '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block mb-1"
+                        >
+                          <img
+                            src={resolveMediaUrl(msg.imageUrl) || ''}
+                            alt="Chat rasmi"
+                            className="max-h-48 rounded-xl object-cover border border-black/10"
+                          />
+                        </a>
+                      ) : msg.type === 'location' && msg.location ? (
+                        <a
+                          href={`https://yandex.com/maps/?pt=${msg.location.lng},${msg.location.lat}&z=16&l=map`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-2 underline font-semibold"
+                        >
+                          <MapPin size={15} className="shrink-0" />
+                          <span>{msg.location.label || 'Xaritada ochish'}</span>
+                        </a>
+                      ) : (
+                        <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                      )}
                       <div
                         className={`flex items-center gap-1 mt-1 text-[10px] ${
                           isMe ? 'opacity-80 justify-end' : 'text-[var(--text-secondary)]'
@@ -306,6 +390,33 @@ export const ChatModal: React.FC<ChatModalProps> = ({
             onSubmit={handleSendMessage}
             className="p-3 border-t border-[var(--border)] bg-[var(--surface-1)] flex items-center gap-2"
           >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleImagePick}
+            />
+            <button
+              type="button"
+              disabled={uploadingImage || !isConnected || !isChatReady}
+              onClick={() => fileInputRef.current?.click()}
+              title="Rasm yuborish"
+              aria-label="Rasm yuborish"
+              className="p-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors disabled:opacity-50 min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+            >
+              <ImageIcon size={18} />
+            </button>
+            <button
+              type="button"
+              disabled={sendingLocation || !isConnected || !isChatReady}
+              onClick={handleSendLocation}
+              title="Joylashuv yuborish"
+              aria-label="Joylashuv yuborish"
+              className="p-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors disabled:opacity-50 min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+            >
+              <MapPin size={18} />
+            </button>
             <input
               type="text"
               value={inputMessage}

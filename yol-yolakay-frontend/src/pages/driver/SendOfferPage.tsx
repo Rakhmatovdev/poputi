@@ -9,7 +9,7 @@ import { driverTripApi } from '../../api/driverTripApi';
 import { offerApi } from '../../api/offerApi';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
-import Loader from '../../components/common/Loader';
+import { InlineLoader } from '../../components/common/Loader';
 import { useToast } from '../../components/common/useToast';
 
 const getErrorMessage = (err: unknown, fallback: string) => (err as any)?.response?.data?.message || fallback;
@@ -68,7 +68,7 @@ const SendOfferPage: React.FC = () => {
     onError: (err: unknown) => showToast(getErrorMessage(err, 'Taklif yuborilmadi'), 'error'),
   });
 
-  if (isLoading || profileLoading) return <Loader />;
+  if (isLoading || profileLoading) return <InlineLoader className="min-h-[50vh]" label={t('common.loading')} />;
   if (!ride || !['pending', 'offered'].includes(ride.status)) {
     return (
       <div className="journey-card journey-empty" role="alert">

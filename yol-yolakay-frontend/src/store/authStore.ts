@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import type { EmergencyContact } from '../types';
 
 interface User {
   _id: string;
@@ -8,6 +9,10 @@ interface User {
   lastName?: string;
   role: 'user' | 'driver' | 'admin' | 'moderator';
   avatar?: string;
+  gender?: 'male' | 'female' | null;
+  emergencyContacts?: EmergencyContact[];
+  autoShareSos?: boolean;
+  blockedUsers?: string[];
   isVerified: boolean;
   isActive: boolean;
   isOnline: boolean;

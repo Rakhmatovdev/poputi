@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Star, X } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { rideApi } from '../../api/rideApi';
+import { rideKeys } from '../../api/rideQueries';
 import { useToast } from '../common/useToast';
 
 interface ReviewModalProps {
@@ -15,16 +16,22 @@ interface ReviewModalProps {
 const getErrorMessage = (err: unknown, fallback: string) =>
   (err as any)?.response?.data?.message || fallback;
 
+const QUICK_TAGS = ['Toza mashina', 'Xushmuomala', 'Vaqtida keldi', 'Xavfsiz haydash'];
+
 const ReviewModal: React.FC<ReviewModalProps> = ({ isOpen, onClose, rideId, driverName }) => {
   const [hoveredStar, setHoveredStar] = useState(0);
   const [selectedRating, setSelectedRating] = useState(0);
+  const [comment, setComment] = useState('');
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
   const reviewMutation = useMutation({
-    mutationFn: (rating: number) => rideApi.reviewRide(rideId, rating),
+    mutationFn: ({ rating, text }: { rating: number; text: string }) =>
+      rideApi.reviewRide(rideId, rating, text.trim() || undefined),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['rideHistory'] });
+      queryClient.invalidateQueries({ queryKey: rideKeys.history });
+      queryClient.invalidateQueries({ queryKey: rideKeys.detail(rideId) });
+      queryClient.invalidateQueries({ queryKey: rideKeys.active });
       showToast('Baholash saqlandi! Rahmat!', 'success');
       onClose();
     },
@@ -38,7 +45,14 @@ const ReviewModal: React.FC<ReviewModalProps> = ({ isOpen, onClose, rideId, driv
       showToast('Iltimos, yulduz tanlang', 'error');
       return;
     }
-    reviewMutation.mutate(selectedRating);
+    reviewMutation.mutate({ rating: selectedRating, text: comment });
+  };
+
+  const appendTag = (tag: string) => {
+    setComment((prev) => {
+      if (prev.includes(tag)) return prev;
+      return prev ? `${prev}, ${tag}` : tag;
+    });
   };
 
   return (
@@ -62,7 +76,38 @@ const ReviewModal: React.FC<ReviewModalProps> = ({ isOpen, onClose, rideId, driv
                 <h3 className="font-display font-bold text-lg">Haydovchini baholang</h3>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">{driverName}</p>
               </div>
-              <button
+              {/* Quick feedback tags & optional comment */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap gap-1.5 justify-center">
+                {QUICK_TAGS.map((tag) => {
+                  const active = comment.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => appendTag(tag)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                        active
+                          ? 'bg-[var(--accent)]/15 border-[var(--accent)]/40 text-[var(--accent)]'
+                          : 'bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+              <textarea
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                rows={2}
+                maxLength={400}
+                placeholder="Safar haqida qisqa izoh (ixtiyoriy)..."
+                className="w-full p-3 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:border-[var(--accent)] resize-none"
+              />
+            </div>
+
+            <button
                 type="button"
                 onClick={onClose}
                 className="p-1.5 rounded-xl hover:bg-[var(--surface-2)] text-[var(--text-secondary)] transition-colors"
@@ -110,6 +155,37 @@ const ReviewModal: React.FC<ReviewModalProps> = ({ isOpen, onClose, rideId, driv
                   {LABELS[hoveredStar || selectedRating]}
                 </motion.span>
               )}
+            </div>
+
+            {/* Quick feedback tags & optional comment */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap gap-1.5 justify-center">
+                {QUICK_TAGS.map((tag) => {
+                  const active = comment.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => appendTag(tag)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                        active
+                          ? 'bg-[var(--accent)]/15 border-[var(--accent)]/40 text-[var(--accent)]'
+                          : 'bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+              <textarea
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                rows={2}
+                maxLength={400}
+                placeholder="Safar haqida qisqa izoh (ixtiyoriy)..."
+                className="w-full p-3 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:border-[var(--accent)] resize-none"
+              />
             </div>
 
             <button
