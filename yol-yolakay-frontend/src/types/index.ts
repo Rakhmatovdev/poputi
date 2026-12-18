@@ -86,6 +86,10 @@ export interface Ride {
   status: RideStatus;
   acceptedOffer?: Offer;
   arrivedAt?: string | null;
+  driverLocation?: {
+    type: string;
+    coordinates: [number, number];
+  } | null;
   cashPayment?: CashPayment | null;
   cancelledBy?: 'passenger' | 'driver' | 'admin' | null;
   isReviewed?: boolean;

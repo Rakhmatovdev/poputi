@@ -606,6 +606,27 @@ const UserHomePage: React.FC = () => {
           </label>
         </div>
 
+        {/* Popular Intercity Routes (1-tap fill) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+          {POPULAR_ROUTES.map((r) => {
+            const active = originCity === r.from && destinationCity === r.to;
+            return (
+              <button
+                key={`${r.from}-${r.to}`}
+                type="button"
+                onClick={() => handleSelectPopularRoute(r.from, r.to, r.price)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold shrink-0 border transition-all ${
+                  active
+                    ? 'bg-[var(--accent)]/15 border-[var(--accent)]/40 text-[var(--accent)]'
+                    : 'bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {r.from} → {r.to}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Single Clean Distance & Recommended Price Banner */}
         {(routeMetrics || marketEstimate) && (
           <div className="p-3 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-between gap-2">

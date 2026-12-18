@@ -33,6 +33,9 @@ function processQueue(error: unknown, token: string | null = null) {
 // Request interceptor: inject auth token
 axiosClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    if (config.data instanceof FormData && config.headers) {
+      delete config.headers['Content-Type'];
+    }
     const token = useAuthStore.getState().accessToken;
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;

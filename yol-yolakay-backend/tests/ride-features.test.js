@@ -297,3 +297,74 @@ test('getPriceEstimate computes distance-based price range when no history exist
   assert.ok(body.data.estimate.estimatedMin <= body.data.estimate.recommendedPrice);
   assert.ok(body.data.estimate.recommendedPrice <= body.data.estimate.estimatedMax);
 });
+
+test('geocoding falls back to OpenStreetMap Nominatim when DGIS_API_KEY is absent and caches results', async (t) => {
+  const { geocode, clearGeocodeCache } = require('../src/services/geocoding');
+  const prevKey = process.env.DGIS_API_KEY;
+  delete process.env.DGIS_API_KEY;
+  clearGeocodeCache();
+
+  let fetchCount = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    fetchCount += 1;
+    return {
+      ok: true,
+      async json() {
+        return [{ display_name: 'Chilonzor, Toshkent', lat: '41.277', lon: '69.206' }];
+      },
+    };
+  });
+
+  try {
+    const first = await geocode({ q: 'Chilonzor, O‘zbekiston' });
+    const second = await geocode({ q: 'Chilonzor, O‘zbekiston' });
+    assert.equal(first.length, 1);
+    assert.deepEqual(first[0], { address: 'Chilonzor, Toshkent', coords: { lat: 41.277, lng: 69.206 } });
+    assert.deepEqual(second, first);
+    assert.equal(fetchCount, 1);
+  } finally {
+    clearGeocodeCache();
+    if (prevKey !== undefined) process.env.DGIS_API_KEY = prevKey;
+  }
+});
+
+test('getActiveRide attaches driverLocation from DriverProfile when ride is in_progress', async (t) => {
+  const driverId = new mongoose.Types.ObjectId();
+  const mockRideDoc = {
+    status: 'in_progress',
+    acceptedOffer: { driver: { _id: driverId, firstName: 'Aziz' } },
+    toObject() {
+      return {
+        status: this.status,
+        acceptedOffer: this.acceptedOffer,
+      };
+    },
+  };
+
+  t.mock.method(Ride, 'findOne', () => ({
+    populate: () => ({
+      populate: async () => mockRideDoc,
+    }),
+  }));
+  t.mock.method(DriverProfile, 'findOne', () => ({
+    select: () => ({
+      lean: async () => ({ currentLocation: { type: 'Point', coordinates: [69.2405, 41.3111] } }),
+    }),
+  }));
+
+  let payload = null;
+  const res = {
+    status() { return this; },
+    json(body) { payload = body; return this; },
+  };
+
+  await rideController.getActiveRide({ user: { _id: new mongoose.Types.ObjectId() } }, res, (err) => {
+    throw err;
+  });
+
+  assert.equal(payload.success, true);
+  assert.deepEqual(payload.data.ride.driverLocation, {
+    type: 'Point',
+    coordinates: [69.2405, 41.3111],
+  });
+});

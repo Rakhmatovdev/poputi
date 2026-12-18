@@ -3,6 +3,7 @@
 const express = require('express');
 const Joi = require('joi');
 const authenticate = require('../middlewares/auth.middleware');
+const { geocodingRateLimiter } = require('../middlewares/rateLimiter');
 const { geocode } = require('../services/geocoding');
 const { success, error } = require('../utils/apiResponse');
 
@@ -14,6 +15,7 @@ const reverse = Joi.object({
 });
 
 router.use(authenticate);
+router.use(geocodingRateLimiter);
 router.get('/search', async (req, res, next) => {
   const { error: invalid, value } = search.validate(req.query);
   if (invalid) return error(res, 'Enter at least three address characters', 400);

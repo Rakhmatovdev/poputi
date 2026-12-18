@@ -148,6 +148,7 @@ interface MapViewProps {
   startLocation?: Coordinates;
   endLocation?: Coordinates;
   driverLocation?: Coordinates;
+  driverTarget?: 'start' | 'end';
   onMapClick?: (coords: Coordinates) => void;
   height?: string;
   center?: Coordinates;
@@ -163,6 +164,7 @@ export const MapView: React.FC<MapViewProps> = React.memo(({
   startLocation,
   endLocation,
   driverLocation,
+  driverTarget = 'start',
   onMapClick,
   height = '100%',
   center,
@@ -229,25 +231,29 @@ export const MapView: React.FC<MapViewProps> = React.memo(({
           </>
         )}
 
-        {/* Route line between driver and pickup start point */}
-        {driverLocation && startLocation && (
-          <>
-            <Polyline
-              positions={[
-                [driverLocation.lat, driverLocation.lng],
-                [startLocation.lat, startLocation.lng],
-              ]}
-              pathOptions={{ color: '#10b981', weight: 6, opacity: 0.3 }}
-            />
-            <Polyline
-              positions={[
-                [driverLocation.lat, driverLocation.lng],
-                [startLocation.lat, startLocation.lng],
-              ]}
-              pathOptions={{ color: '#10b981', weight: 3, opacity: 0.95, dashArray: '5, 6' }}
-            />
-          </>
-        )}
+        {/* Route line between driver and target point */}
+        {(() => {
+          const targetPoint = driverTarget === 'end' ? (endLocation || startLocation) : (startLocation || endLocation);
+          if (!driverLocation || !targetPoint) return null;
+          return (
+            <>
+              <Polyline
+                positions={[
+                  [driverLocation.lat, driverLocation.lng],
+                  [targetPoint.lat, targetPoint.lng],
+                ]}
+                pathOptions={{ color: '#10b981', weight: 6, opacity: 0.3 }}
+              />
+              <Polyline
+                positions={[
+                  [driverLocation.lat, driverLocation.lng],
+                  [targetPoint.lat, targetPoint.lng],
+                ]}
+                pathOptions={{ color: '#10b981', weight: 3, opacity: 0.95, dashArray: '5, 6' }}
+              />
+            </>
+          );
+        })()}
 
         {startLocation && (
           <Marker

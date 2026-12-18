@@ -133,11 +133,37 @@ const SendOfferPage: React.FC = () => {
           <div>
             <span className="block text-xs text-[var(--text-secondary)]">Yo'lovchi taklifi:</span>
             <span className="block text-[10px] text-[var(--text-secondary)]">
-              {ride.dropoffType === 'exact_address' ? 'Aniq manzilgacha' : 'Shahar markazigacha'}
+              {ride.dropoffType === 'exact_address' ? '🏠 Aniq manzilgacha' : '🏙️ Shahar markazigacha'}
+              {' · '}
+              {ride.rideType === 'parcel' ? '📦 Pochta' : `${ride.passengerCount} yo'lovchi`}
             </span>
           </div>
           <span className="text-sm font-bold text-emerald-500">{ride.proposedPrice.toLocaleString()} so'm</span>
         </div>
+        {(ride.scheduledAt || (ride.amenities && Object.values(ride.amenities).some(Boolean)) || (ride.rideType === 'parcel' && ride.parcelDetails?.description)) && (
+          <div className="flex flex-wrap gap-1.5 pt-2.5 mt-2.5 border-t border-[var(--border)]/60 text-[10px] font-bold">
+            {ride.scheduledAt && (
+              <span className="px-2 py-0.5 rounded-md bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)]">
+                📅 {new Date(ride.scheduledAt).toLocaleString('uz-UZ', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
+            {ride.rideType === 'parcel' && ride.parcelDetails?.description && (
+              <span className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/25 text-amber-500">
+                📦 {ride.parcelDetails.description}
+                {ride.parcelDetails.weightKg ? ` (${ride.parcelDetails.weightKg} kg)` : ''}
+              </span>
+            )}
+            {ride.amenities?.femaleOnly && (
+              <span className="px-2 py-0.5 rounded-md bg-purple-500/10 border border-purple-500/25 text-purple-400">👩 Faqat ayollar</span>
+            )}
+            {ride.amenities?.ac && (
+              <span className="px-2 py-0.5 rounded-md bg-[var(--accent)]/10 border border-[var(--accent)]/25 text-[var(--accent)]">❄️ AC</span>
+            )}
+            {ride.amenities?.luggage && (
+              <span className="px-2 py-0.5 rounded-md bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)]">🧳 Yukxona</span>
+            )}
+          </div>
+        )}
       </div>
 
       {selectedTrip && (

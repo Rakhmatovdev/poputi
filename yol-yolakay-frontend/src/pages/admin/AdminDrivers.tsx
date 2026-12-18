@@ -82,16 +82,34 @@ const AdminDrivers: React.FC = () => {
             <td className="p-4 font-mono font-bold whitespace-nowrap">{d.carNumber}</td>
             <td className="p-4">{d.totalSeats || 4}</td>
             <td className="p-4">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                leftIcon={<FileImage size={14} />}
-                onClick={() => setPreviewDriver(d)}
-                className="px-2.5 py-1 text-xs rounded-lg"
-              >
-                {d.licenseImage || d.carImage ? "Ko'rish" : "Yo'q"}
-              </Button>
+              <div className="flex flex-col items-start gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<FileImage size={14} />}
+                  onClick={() => setPreviewDriver(d)}
+                  className="px-2.5 py-1 text-xs rounded-lg"
+                >
+                  {d.licenseImage || d.carImage ? "Ko'rish" : "Yo'q"}
+                </Button>
+                {(() => {
+                  const dates = [d.licenseExpiry, d.insuranceExpiry, d.inspectionExpiry].filter(Boolean);
+                  if (!dates.length) return null;
+                  const minDays = Math.min(
+                    ...dates.map((v: string) =>
+                      Math.ceil((new Date(v).getTime() - Date.now()) / (24 * 60 * 60 * 1000))
+                    )
+                  );
+                  if (minDays < 0) {
+                    return <span className="text-[10px] font-bold text-rose-500">Muddati o&apos;tgan</span>;
+                  }
+                  if (minDays <= 30) {
+                    return <span className="text-[10px] font-bold text-amber-500">{minDays} kun qoldi</span>;
+                  }
+                  return null;
+                })()}
+              </div>
             </td>
             <td className="p-4"><span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${d.isApproved ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'}`}>{d.isApproved ? t('admin.drivers.approved') : t('admin.drivers.pending')}</span></td>
             <td className="p-4"><div className="flex justify-end gap-2"><Button type="button" size="sm" variant="primary" disabled={d.isApproved} loading={actionDriverId === d._id && approveMutation.isPending} onClick={() => approveMutation.mutate(d._id)} leftIcon={<Check size={14} />} className="px-3 py-1.5 text-xs rounded-lg">Tasdiq</Button><Button type="button" size="sm" variant="danger" loading={actionDriverId === d._id && rejectMutation.isPending} onClick={() => rejectMutation.mutate(d._id)} leftIcon={<X size={14} />} className="px-3 py-1.5 text-xs rounded-lg">Rad</Button></div></td>

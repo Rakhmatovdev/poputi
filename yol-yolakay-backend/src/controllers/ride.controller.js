@@ -146,6 +146,22 @@ async function createRide(req, res, next) {
   }
 }
 
+async function attachDriverLocation(rideDoc) {
+  if (!rideDoc) return null;
+  const rideObj = typeof rideDoc.toObject === 'function' ? rideDoc.toObject() : { ...rideDoc };
+  const driverId = rideObj.acceptedOffer?.driver?._id || rideObj.acceptedOffer?.driver;
+  if (['accepted', 'in_progress'].includes(rideObj.status) && driverId) {
+    const profile = await DriverProfile.findOne({ user: driverId })
+      .select('currentLocation')
+      .lean();
+    const coords = profile?.currentLocation?.coordinates;
+    if (Array.isArray(coords) && coords.length === 2 && (coords[0] !== 0 || coords[1] !== 0)) {
+      rideObj.driverLocation = profile.currentLocation;
+    }
+  }
+  return rideObj;
+}
+
 /**
  * GET /api/rides/active
  * Get user's active ride
@@ -166,7 +182,8 @@ async function getActiveRide(req, res, next) {
       return success(res, { ride: null }, 'No active ride found');
     }
 
-    return success(res, { ride }, 'Active ride retrieved');
+    const enrichedRide = await attachDriverLocation(ride);
+    return success(res, { ride: enrichedRide }, 'Active ride retrieved');
   } catch (err) {
     next(err);
   }
@@ -271,7 +288,8 @@ async function getRideById(req, res, next) {
       .some((id) => String(id) === String(req.user._id));
     const isAdmin = ['admin', 'moderator'].includes(req.user.role);
     if (isParticipant || isAdmin) {
-      return success(res, { ride }, 'Ride retrieved successfully');
+      const enrichedRide = await attachDriverLocation(ride);
+      return success(res, { ride: enrichedRide }, 'Ride retrieved successfully');
     }
     if (req.user.role === 'driver' && OPEN.includes(ride.status)) {
       return success(res, { ride: toRidePreview(ride) }, 'Ride retrieved successfully');

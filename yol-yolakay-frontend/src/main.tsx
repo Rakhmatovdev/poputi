@@ -44,14 +44,14 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ThemeProvider>
-          <SocketProvider>
-            <ToastProvider>
+          <ToastProvider>
+            <SocketProvider>
               <ConfirmProvider>
                 <AndroidPush />
                 <App />
               </ConfirmProvider>
-            </ToastProvider>
-          </SocketProvider>
+            </SocketProvider>
+          </ToastProvider>
         </ThemeProvider>
       </BrowserRouter>
     </QueryClientProvider>

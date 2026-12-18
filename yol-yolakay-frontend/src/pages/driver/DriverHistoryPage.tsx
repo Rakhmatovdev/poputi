@@ -8,10 +8,11 @@ import Badge from '../../components/common/Badge';
 
 const DriverHistoryPage: React.FC = () => {
   const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'cancelled'>('all');
 
   const { data: historyData, isLoading } = useQuery({
-    queryKey: ['driverRideHistory', page],
-    queryFn: () => driverApi.getDriverHistory(page),
+    queryKey: ['driverRideHistory', page, statusFilter],
+    queryFn: () => driverApi.getDriverHistory(page, 20, statusFilter === 'all' ? undefined : statusFilter),
   });
 
   const { data: statsData } = useQuery({
@@ -123,6 +124,31 @@ const DriverHistoryPage: React.FC = () => {
         )}
       </div>
 
+      {/* Status filter pills */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: 'all', label: 'Barchasi' },
+          { id: 'completed', label: 'Yakunlangan' },
+          { id: 'cancelled', label: 'Bekor qilingan' },
+        ].map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => {
+              setStatusFilter(f.id as 'all' | 'completed' | 'cancelled');
+              setPage(1);
+            }}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+              statusFilter === f.id
+                ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                : 'bg-[var(--surface-1)] border-[var(--border)] text-[var(--text-secondary)]'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
       {rides.length === 0 ? (
         <div className="text-center py-16 bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl">
           <div className="text-4xl mb-3">📭</div>
@@ -168,13 +194,25 @@ const DriverHistoryPage: React.FC = () => {
                 </div>
 
                 <div className="flex justify-between items-center pt-3 border-t border-[var(--border)]">
-                  <span className="text-xs text-[var(--text-secondary)]">
-                    {ride.passengerCount || 1} yo'lovchi
-                  </span>
+                  <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <span>
+                      {ride.rideType === 'parcel' ? '📦 Pochta' : `${ride.passengerCount || 1} yo'lovchi`}
+                    </span>
+                    {ride.passengerRating && (
+                      <span className="inline-flex items-center gap-0.5 text-amber-400 font-bold">
+                        · <Star size={12} fill="currentColor" /> {ride.passengerRating}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-sm font-bold text-[var(--success)]">
                     {Number(acceptedPrice || 0).toLocaleString()} so'm
                   </span>
                 </div>
+                {ride.reviewComment && (
+                  <p className="mt-2 text-xs italic text-[var(--text-secondary)] bg-[var(--surface-2)] px-3 py-2 rounded-xl">
+                    &ldquo;{ride.reviewComment}&rdquo;
+                  </p>
+                )}
                 {ride.status === 'completed' && <CashPaymentStatus rideId={ride._id} payment={ride.cashPayment} driver />}
               </div>
             );

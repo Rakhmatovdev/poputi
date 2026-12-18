@@ -57,8 +57,8 @@ export const driverApi = {
   updateLocation: (coordinates: [number, number]) =>
     axiosClient.patch('/drivers/location', { coordinates }).then(res => payload<{ currentLocation: any }>(res).currentLocation),
 
-  getDriverHistory: (page = 1, limit = 20) =>
-    axiosClient.get(`/drivers/history?page=${page}&limit=${limit}`).then(res => res as any),
+  getDriverHistory: (page = 1, limit = 20, status?: string) =>
+    axiosClient.get(`/drivers/history`, { params: { page, limit, ...(status ? { status } : {}) } }).then(res => res as any),
 
   getDriverStats: () =>
     axiosClient.get('/drivers/stats').then(res => payload<{

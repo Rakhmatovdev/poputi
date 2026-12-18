@@ -4,6 +4,7 @@ const express = require('express');
 const router = express.Router();
 const userController = require('../controllers/user.controller');
 const authenticate = require('../middlewares/auth.middleware');
+const { uploadRateLimiter } = require('../middlewares/rateLimiter');
 const { requireRole, requirePermissionOrRole } = require('../middlewares/role.middleware');
 const fs = require('fs');
 const multer = require('multer');
@@ -46,7 +47,7 @@ router.get('/me', userController.getMe);
 router.put('/complete-profile', userController.completeProfile);
 
 // PUT /api/users/update-profile
-router.put('/update-profile', upload.single('avatar'), userController.updateProfile);
+router.put('/update-profile', uploadRateLimiter, upload.single('avatar'), userController.updateProfile);
 
 // PATCH /api/users/settings/language
 router.patch('/settings/language', userController.updateLanguage);

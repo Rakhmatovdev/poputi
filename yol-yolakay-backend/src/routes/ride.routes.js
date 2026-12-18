@@ -27,6 +27,7 @@ const chatUpload = multer({
 });
 const authenticate = require('../middlewares/auth.middleware');
 const { requirePermissionOrRole, requireRole } = require('../middlewares/role.middleware');
+const { uploadRateLimiter } = require('../middlewares/rateLimiter');
 
 // Public read-only live trip tracking (no auth required)
 router.get('/public/track/:token', rideController.getPublicTrackByToken);
@@ -71,7 +72,7 @@ router.patch('/:id/start', requireRole('driver'), rideController.startRide);
 router.patch('/:id/arrived', requireRole('driver'), rideController.markArrived);
 
 // POST /api/rides/:id/chat-image
-router.post('/:id/chat-image', chatUpload.single('image'), rideController.uploadChatImage);
+router.post('/:id/chat-image', uploadRateLimiter, chatUpload.single('image'), rideController.uploadChatImage);
 
 // PATCH /api/rides/:id/complete
 router.patch('/:id/complete', rideController.completeRide);

@@ -402,6 +402,9 @@ async function getDriverHistory(req, res, next) {
     const acceptedOffers = await Offer.find({ driver: req.user._id, status: 'accepted' }).select('ride');
     const rideIds = acceptedOffers.map((offer) => offer.ride);
     const query = { _id: { $in: rideIds } };
+    if (req.query.status && ['completed', 'cancelled', 'accepted', 'in_progress'].includes(req.query.status)) {
+      query.status = req.query.status;
+    }
 
     const [rides, total] = await Promise.all([
       Ride.find(query)

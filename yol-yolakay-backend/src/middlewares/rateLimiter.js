@@ -51,4 +51,34 @@ const authRateLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-module.exports = { otpRateLimiter, generalRateLimiter, authRateLimiter };
+const geocodingRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 60,
+  message: {
+    success: false,
+    message: 'Too many geocoding searches. Please wait a moment.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === 'test',
+});
+
+const uploadRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 30,
+  message: {
+    success: false,
+    message: 'Too many file uploads. Please try again later.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === 'test',
+});
+
+module.exports = {
+  otpRateLimiter,
+  generalRateLimiter,
+  authRateLimiter,
+  geocodingRateLimiter,
+  uploadRateLimiter,
+};

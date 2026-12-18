@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Navigation, Phone, MessageSquare, Car, ShieldCheck, Share2 } from 'lucide-react';
+import { X, Navigation, Phone, MessageSquare, Car, ShieldCheck, Share2, Clock } from 'lucide-react';
 import MapView from '../map/MapView';
 import TripShareModal from './TripShareModal';
 import { useSocket } from '../../context/SocketContext';
+import { calculateDistanceKm, estimateDriveDuration } from '../../utils/distance';
 import type { Ride, Coordinates } from '../../types';
 
 interface LiveTrackingModalProps {
@@ -13,6 +14,12 @@ interface LiveTrackingModalProps {
   onOpenChat: () => void;
 }
 
+function toCoords(raw?: { coordinates?: [number, number] } | null): Coordinates | null {
+  const c = raw?.coordinates;
+  if (!Array.isArray(c) || c.length !== 2 || (c[0] === 0 && c[1] === 0)) return null;
+  return { lat: c[1], lng: c[0] };
+}
+
 export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
   isOpen,
   onClose,
@@ -20,8 +27,15 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
   onOpenChat,
 }) => {
   const { socket } = useSocket();
-  const [driverLocation, setDriverLocation] = useState<Coordinates | null>(null);
+  const [driverLocation, setDriverLocation] = useState<Coordinates | null>(() => toCoords(ride.driverLocation));
   const [isShareOpen, setIsShareOpen] = useState(false);
+
+  useEffect(() => {
+    const initial = toCoords(ride.driverLocation);
+    if (initial) {
+      setDriverLocation((prev) => prev || initial);
+    }
+  }, [ride.driverLocation]);
 
   const startCoords: Coordinates = {
     lat: ride.startPoint.location.coordinates[1],
@@ -63,6 +77,13 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
     ? `${driverUser.firstName || ''} ${driverUser.lastName || ''}`.trim() || 'Haydovchi'
     : 'Haydovchi';
   const driverPhone = driverUser?.phoneNumber || '';
+  const targetPoint = ride.status === 'in_progress' ? endCoords : startCoords;
+  const remainingKm = driverLocation
+    ? calculateDistanceKm(driverLocation, targetPoint)
+    : ride.status === 'in_progress'
+      ? calculateDistanceKm(startCoords, endCoords)
+      : null;
+  const remainingEta = remainingKm !== null ? estimateDriveDuration(remainingKm) : null;
 
   return (
     <AnimatePresence>
@@ -119,15 +140,24 @@ export const LiveTrackingModal: React.FC<LiveTrackingModalProps> = ({
               startLocation={startCoords}
               endLocation={endCoords}
               driverLocation={driverLocation || undefined}
+              driverTarget={ride.status === 'in_progress' ? 'end' : 'start'}
               center={driverLocation || startCoords}
               zoom={14}
               height="100%"
             />
 
-            {/* Floating Live Badge */}
-            <div className="absolute top-3 left-3 z-20 bg-slate-900/80 backdrop-blur-md text-white px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 border border-white/10 shadow-lg">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-              <span>Real-vaqt rejimida kuzatuv</span>
+            {/* Floating Live Badge + ETA */}
+            <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+              <div className="bg-slate-900/85 backdrop-blur-md text-white px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 border border-white/10 shadow-lg">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                <span>Real-vaqt rejimida kuzatuv</span>
+              </div>
+              {remainingKm !== null && remainingEta && (
+                <div className="bg-slate-900/85 backdrop-blur-md text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border border-emerald-400/30 shadow-lg">
+                  <Clock size={13} className="text-emerald-400" />
+                  <span>{remainingKm} km · ~{remainingEta}</span>
+                </div>
+              )}
             </div>
           </div>
 

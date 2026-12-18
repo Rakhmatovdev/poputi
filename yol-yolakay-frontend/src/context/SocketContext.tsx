@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../store/authStore';
 import { rideKeys } from '../api/rideQueries';
 import { notificationKeys } from '../api/notificationApi';
+import { useToast } from '../components/common/useToast';
 
 interface SocketContextValue {
   socket: Socket | null;
@@ -18,6 +19,7 @@ const SocketContext = createContext<SocketContextValue>({
 
 export function SocketProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const accessToken = useAuthStore((s) => s.accessToken);
@@ -85,11 +87,21 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     nextSocket.on('offer:countered', (event: { rideId: string }) => {
       refreshOffers(event);
       void queryClient.invalidateQueries({ queryKey: ['myAcceptedOffers'] });
+      showToast("Yo'lovchidan yangi qarshi narx taklifi keldi!", 'info');
     });
-    nextSocket.on('offer:counter_responded', refreshOffers);
+    nextSocket.on('offer:counter_responded', (event: { rideId: string; action?: string }) => {
+      refreshOffers(event);
+      showToast(
+        event.action === 'accept'
+          ? 'Haydovchi qarshi narxingizga rozi bo‘ldi!'
+          : 'Haydovchi qarshi narxingizni rad etdi',
+        event.action === 'accept' ? 'success' : 'info'
+      );
+    });
     nextSocket.on('ride:arrived', (event: { rideId: string }) => {
       refreshRide(event);
       void queryClient.invalidateQueries({ queryKey: ['myAcceptedOffers'] });
+      showToast('Haydovchi yetib keldi! 5 daqiqa bepul kutish boshlandi.', 'success');
     });
     nextSocket.on('ride:status_updated', refreshRide);
     nextSocket.on('ride:closed', refreshOffers);
@@ -119,7 +131,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       setSocket((current) => (current === nextSocket ? null : current));
       setIsConnected(false);
     };
-  }, [accessToken, isAuthenticated, queryClient, userId]);
+  }, [accessToken, isAuthenticated, queryClient, userId, showToast]);
 
   const value = useMemo(() => ({ socket, isConnected }), [socket, isConnected]);
 

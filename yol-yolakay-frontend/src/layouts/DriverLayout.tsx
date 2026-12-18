@@ -1,13 +1,15 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { Car, CirclePower, History, LayoutList, Route as RouteIcon, User } from 'lucide-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import ThemeSwitcher from '../components/common/ThemeSwitcher';
 import LanguageSwitcher from '../components/common/LanguageSwitcher';
 import NotificationBell from '../components/common/NotificationBell';
 import { useAuthStore } from '../store/authStore';
+import { useSocket } from '../context/SocketContext';
 import { driverApi } from '../api/driverApi';
+import { offerApi } from '../api/offerApi';
 
 import NetworkBanner from '../components/common/NetworkBanner';
 import SosButton from '../components/common/SosButton';
@@ -23,8 +25,35 @@ export interface DriverActions {
 const DriverLayout: React.FC = () => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { socket } = useSocket();
   const { user, updateUser } = useAuthStore();
   const { showToast } = useToast();
+
+  const myOffers = useQuery({
+    queryKey: ['myAcceptedOffers'],
+    queryFn: () => offerApi.getMyOffers(),
+  });
+  const activeOffers = (myOffers.data?.data ?? []).flatMap(({ ride, ...offer }) =>
+    offer.status === 'accepted' && ride && ['accepted', 'in_progress'].includes(ride.status)
+      ? [{ ...offer, ride }]
+      : [],
+  );
+  const primaryActiveRide = activeOffers[0]?.ride;
+
+  useEffect(() => {
+    if (!socket || activeOffers.length === 0) return;
+    const rideIds = activeOffers.map((o) => o.ride._id);
+    const joinAll = () => {
+      for (const rideId of rideIds) {
+        socket.emit('ride:join', { rideId });
+      }
+    };
+    if (socket.connected) joinAll();
+    socket.on('connect', joinAll);
+    return () => {
+      socket.off('connect', joinAll);
+    };
+  }, [socket, activeOffers]);
 
   const toggleOnlineMutation = useMutation({
     mutationFn: driverApi.toggleOnline,
@@ -32,8 +61,10 @@ const DriverLayout: React.FC = () => {
       triggerHaptic([20, 50, 20]);
       updateUser({ isOnline: data.isOnline });
       queryClient.invalidateQueries({ queryKey: ['driverProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['driverProfileFull'] });
     },
-    onError: () => showToast(t('journey.availabilityError'), 'error'),
+    onError: (err: unknown) =>
+      showToast((err as any)?.response?.data?.message || t('journey.availabilityError'), 'error'),
   });
   const actions: DriverActions = {
     toggleAvailability: () => toggleOnlineMutation.mutate(),
@@ -75,7 +106,18 @@ const DriverLayout: React.FC = () => {
             <CirclePower size={17} aria-hidden="true" />
             <span className="driver-status-label">{t(user?.isOnline ? 'journey.available' : 'journey.unavailable')}</span>
           </button>
-          <SosButton inline />
+          <SosButton
+            inline
+            rideId={primaryActiveRide?._id}
+            rideInfo={
+              primaryActiveRide
+                ? {
+                    startAddress: primaryActiveRide.startPoint?.address,
+                    endAddress: primaryActiveRide.endPoint?.address,
+                  }
+                : undefined
+            }
+          />
           <LanguageSwitcher compact />
           <ThemeSwitcher />
           <NotificationBell />

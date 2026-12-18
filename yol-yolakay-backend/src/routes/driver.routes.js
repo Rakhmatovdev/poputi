@@ -4,6 +4,7 @@ const express = require('express');
 const router = express.Router();
 const driverController = require('../controllers/driver.controller');
 const authenticate = require('../middlewares/auth.middleware');
+const { uploadRateLimiter } = require('../middlewares/rateLimiter');
 const { requireRole } = require('../middlewares/role.middleware');
 const fs = require('fs');
 const multer = require('multer');
@@ -40,6 +41,7 @@ router.use(authenticate);
 // POST /api/drivers/register-profile
 router.post(
   '/register-profile',
+  uploadRateLimiter,
   upload.fields([
     { name: 'licenseImage', maxCount: 1 },
     { name: 'carImage', maxCount: 1 },
@@ -50,6 +52,7 @@ router.post(
 // PUT /api/drivers/update-profile
 router.put(
   '/update-profile',
+  uploadRateLimiter,
   upload.fields([
     { name: 'licenseImage', maxCount: 1 },
     { name: 'carImage', maxCount: 1 },

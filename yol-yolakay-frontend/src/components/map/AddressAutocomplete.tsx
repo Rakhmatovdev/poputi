@@ -52,8 +52,8 @@ export const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
         const places: PlaceSuggestion[] = (res?.data?.places ?? [])
           .map((p: any) => ({
             address: p.address || p.display_name || '',
-            lat: Number(p.lat),
-            lng: Number(p.lng ?? p.lon),
+            lat: Number(p.coords?.lat ?? p.lat),
+            lng: Number(p.coords?.lng ?? p.lng ?? p.lon),
           }))
           .filter((p: PlaceSuggestion) => p.address && Number.isFinite(p.lat) && Number.isFinite(p.lng));
         setResults(places);
